@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AEON — Activity</title>
+  <link rel="stylesheet" href="/public/css/aeon.css">
+  <style>
+    .log-row { display: grid; grid-template-columns: 160px 110px 1fr; gap: 12px; padding: 9px 12px; border-bottom: 1px solid var(--border); font-size: 12px; align-items: center; }
+    .log-row:hover { background: var(--surface2); }
+    .log-time { color: var(--text-muted); font-family: var(--mono); }
+    .log-block { color: var(--accent); }
+    .log-action { color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .stat-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+    .stat-bar-label { width: 120px; font-size: 12px; color: var(--text-dim); flex-shrink: 0; }
+    .stat-bar-track { flex: 1; background: var(--surface2); border-radius: 3px; height: 6px; overflow: hidden; }
+    .stat-bar-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.4s ease; }
+    .stat-bar-count { width: 40px; font-size: 11px; color: var(--text-muted); text-align: right; }
+    .filter-bar { display: flex; gap: 8px; margin-bottom: 16px; align-items: center; }
+    .filter-bar select, .filter-bar input { max-width: 180px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="/public/js/aeon.js"></script>
+  <script>
+    let allEntries = [];
+    let stats = {};
+
+    async function load() {
+      const block = document.getElementById('block-filter')?.value || '';
+      const limit = document.getElementById('limit-filter')?.value || 100;
+      const qs = new URLSearchParams({ limit, ...(block ? { block } : {}) });
+      [allEntries, stats] = await Promise.all([
+        AEON.api(`/api/activity?${qs}`),
+        AEON.api('/api/activity/stats')
+      ]);
+      renderLog();
+      renderStats();
+    }
+
+    function renderLog() {
+      const el = document.getElementById('log-body');
+      if (!el) return;
+      if (allEntries.length === 0) {
+        el.innerHTML = '<div class="text-muted" style="padding:20px;font-size:13px;">No activity yet. Start using blocks to see events here.</div>';
+        return;
+      }
+      el.innerHTML = allEntries.map(e => `
+        <div class="log-row">
+          <span class="log-time">${new Date(e.timestamp).toLocaleString()}</span>
+          <span class="log-block">${e.block}</span>
+          <span class="log-action" title="${e.action}">${e.action}</span>
+        </div>
+      `).join('');
+    }
+
+    function renderStats() {
+      const el = document.getElementById('stats-body');
+      if (!el || !stats.byBlock) return;
+      const max = Math.max(...Object.values(stats.byBlock), 1);
+      el.innerHTML = Object.entries(stats.byBlock)
+        .sort((a, b) => b[1] - a[1])
+        .map(([block, count]) => `
+          <div class="stat-bar">
+            <span class="stat-bar-label">${block}</span>
+            <div class="stat-bar-track">
+              <div class="stat-bar-fill" style="width:${(count / max) * 100}%"></div>
+            </div>
+            <span class="stat-bar-count">${count}</span>
+          </div>
+        `).join('');
+    }
+
+    function render() {
+      document.getElementById('app').innerHTML = `
+        <div class="aeon-layout">
+          ${AEON.sidebar('activity')}
+          <main class="aeon-main">
+            <div class="page-title flex-between">
+              <div><h1>📊 Activity</h1><div class="sub">Full audit trail. Every block action, timestamped.</div></div>
+              <button class="btn btn-ghost" onclick="load()">Refresh</button>
+            </div>
+
+            <div class="card mb-16">
+              <h3 style="margin-bottom:12px;">Actions by Block</h3>
+              <div id="stats-body"><div class="text-muted text-sm">Loading...</div></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Event Log</h3>
+                <div class="filter-bar" style="margin-bottom:0;">
+                  <select id="block-filter" class="form-select" onchange="load()" style="width:140px;">
+                    <option value="">All Blocks</option>
+                    <option value="settings">settings</option>
+                    <option value="dashboard">dashboard</option>
+                    <option value="memory">memory</option>
+                    <option value="writer">writer</option>
+                    <option value="files">files</option>
+                    <option value="deep-research">deep-research</option>
+                    <option value="activity">activity</option>
+                    <option value="second-brain">second-brain</option>
+                  </select>
+                  <select id="limit-filter" class="form-select" onchange="load()" style="width:120px;">
+                    <option value="50">Last 50</option>
+                    <option value="100" selected>Last 100</option>
+                    <option value="500">Last 500</option>
+                  </select>
+                </div>
+              </div>
+              <div style="font-size:11px;color:var(--text-muted);padding:4px 12px;display:grid;grid-template-columns:160px 110px 1fr;gap:12px;border-bottom:1px solid var(--border);">
+                <span>TIMESTAMP</span><span>BLOCK</span><span>ACTION</span>
+              </div>
+              <div id="log-body"></div>
+            </div>
+          </main>
+        </div>
+      `;
+      load();
+    }
+
+    render();
+  </script>
+</body>
+</html>

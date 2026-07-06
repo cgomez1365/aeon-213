@@ -1,0 +1,22 @@
+# ── SECRETS — never commit ────────────────────────────────────────────────────
+.env
+
+# ── CLAUDE CODE — local dev tooling, not part of the project ─────────────────
+.claude/
+
+# ── USER DATA — every install starts blank ───────────────────────────────────
+# Files, memories, embeddings, conversations, research, drafts, activity log
+data/
+
+# ── PERSONAL CONFIG — created on first boot from settings.default.json ───────
+settings/settings.json
+
+# ── STANDARD ──────────────────────────────────────────────────────────────────
+node_modules/
+*.log
+
+# ── RAILWAY DEPLOY — auto-downloaded CLI + generated artifacts ────────────────
+data/roam/bin/
+railway.json
+Dockerfile
+fly.toml

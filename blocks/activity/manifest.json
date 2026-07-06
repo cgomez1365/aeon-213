@@ -1,0 +1,10 @@
+{
+  "name": "activity",
+  "version": "1.0.0",
+  "description": "Read-only audit log. Every block action is timestamped and displayed here.",
+  "icon": "📊",
+  "author": "AEON",
+  "permissions": ["read:data/activity.log"],
+  "loadOrder": 6,
+  "notes": "Activity never writes anything. The server writes to activity.log via security.js auditLog middleware on every API call."
+}

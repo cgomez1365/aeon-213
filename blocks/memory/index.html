@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AEON — Memory</title>
+  <link rel="stylesheet" href="/public/css/aeon.css">
+  <style>
+    .mem-list { display: flex; flex-direction: column; gap: 10px; }
+    .mem-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+    .mem-card:hover { border-color: var(--border2); }
+    .mem-title { font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+    .mem-card { cursor: pointer; }
+    .mem-content { font-size: 13px; color: var(--text-dim); line-height: 1.6; margin-bottom: 10px;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .mem-card.expanded .mem-content { display: block; -webkit-line-clamp: unset; max-height: none; }
+    .mem-expand-hint { font-size: 11px; color: var(--text-muted); margin-bottom: 8px; }
+    .mem-meta { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-muted); }
+    .mem-actions { margin-left: auto; display: flex; gap: 6px; }
+    .search-bar { display: flex; gap: 8px; margin-bottom: 16px; }
+    .search-bar .form-input { flex: 1; }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 999; }
+    .modal { background: var(--surface); border: 1px solid var(--border2); border-radius: var(--radius); padding: 28px; width: 560px; max-width: 95vw; }
+    .modal h2 { margin-bottom: 20px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="/public/js/aeon.js"></script>
+  <script>
+    const PAGE_SIZE = 25;
+    let memories = [];   // loaded so far
+    let total = 0;       // total on server
+    let searching = false;
+
+    async function load(q = '') {
+      searching = !!q;
+      if (q) {
+        memories = await AEON.api(`/api/memory/search?q=${encodeURIComponent(q)}`);
+        total = memories.length;
+      } else {
+        const page = await AEON.api(`/api/memory?limit=${PAGE_SIZE}&offset=0`);
+        memories = page.items;
+        total = page.total;
+      }
+      renderList();
+    }
+
+    async function loadMore() {
+      const page = await AEON.api(`/api/memory?limit=${PAGE_SIZE}&offset=${memories.length}`);
+      memories = memories.concat(page.items);
+      total = page.total;
+      renderList();
+    }
+
+    function renderList() {
+      const list = document.getElementById('mem-list');
+      if (!list) return;
+      if (memories.length === 0) {
+        list.innerHTML = searching
+          ? '<div class="text-muted" style="font-size:13px;padding:20px 0;">No matches.</div>'
+          : '<div class="text-muted" style="font-size:13px;padding:20px 0;">No memories yet. Create your first one above.</div>';
+        return;
+      }
+      const remaining = total - memories.length;
+      list.innerHTML = memories.map(m => `
+        <div class="mem-card" id="card-${m.id}" onclick="toggleCard('${m.id}', event)">
+          <div class="mem-title">${m.title}</div>
+          <div class="mem-content">${m.content}</div>
+          <div class="mem-expand-hint">Click to expand</div>
+          <div class="mem-meta">
+            <span class="badge badge-dim">${m.source || 'memory'}</span>
+            ${(m.tags || []).map(t => `<span class="badge badge-accent">${t}</span>`).join('')}
+            <span>${new Date(m.createdAt).toLocaleDateString()}</span>
+            <div class="mem-actions">
+              <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;" onclick="summarize('${m.id}')">Summarize</button>
+              <button class="btn btn-danger" style="padding:3px 8px;font-size:11px;" onclick="deleteMemory('${m.id}')">Delete</button>
+            </div>
+          </div>
+        </div>
+      `).join('')
+      + (remaining > 0 && !searching
+          ? `<button class="btn btn-ghost" style="margin:6px auto;display:block;" onclick="loadMore()">Show ${Math.min(PAGE_SIZE, remaining)} more (${remaining} remaining)</button>`
+          : '');
+    }
+
+    function render() {
+      document.getElementById('app').innerHTML = `
+        <div class="aeon-layout">
+          ${AEON.sidebar('memory')}
+          <main class="aeon-main">
+            <div class="page-title flex-between">
+              <div><h1>🧠 Memory</h1><div class="sub">Persistent context. Everything AEON knows about you and your work.</div></div>
+              <button class="btn btn-primary" onclick="openModal()">+ New Memory</button>
+            </div>
+
+            <div class="search-bar">
+              <input id="search" class="form-input" placeholder="Search memories..." oninput="load(this.value)">
+            </div>
+
+            <div id="mem-list" class="mem-list"></div>
+          </main>
+        </div>
+        <div id="modal" class="hidden">
+          <div class="modal-overlay" onclick="closeModal(event)">
+            <div class="modal">
+              <h2>New Memory</h2>
+              <div class="form-group">
+                <label class="form-label">Title</label>
+                <input id="m-title" class="form-input" placeholder="Give this memory a short title">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Content</label>
+                <textarea id="m-content" class="form-textarea" rows="5" placeholder="What do you want AEON to remember?"></textarea>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Tags (comma-separated)</label>
+                <input id="m-tags" class="form-input" placeholder="e.g. work, ideas, personal">
+              </div>
+              <div class="flex gap-8 mt-16">
+                <button class="btn btn-primary" onclick="saveMemory()">Save Memory</button>
+                <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function toggleCard(id, e) {
+      if (e.target.tagName === 'BUTTON') return; // don't toggle on Summarize/Delete
+      const card = document.getElementById(`card-${id}`);
+      card.classList.toggle('expanded');
+      card.querySelector('.mem-expand-hint').textContent =
+        card.classList.contains('expanded') ? 'Click to collapse' : 'Click to expand';
+    }
+
+    function openModal() { document.getElementById('modal').classList.remove('hidden'); }
+    function closeModal(e) {
+      if (!e || e.target.classList.contains('modal-overlay')) document.getElementById('modal').classList.add('hidden');
+    }
+
+    async function saveMemory() {
+      const title = document.getElementById('m-title').value.trim();
+      const content = document.getElementById('m-content').value.trim();
+      const tags = document.getElementById('m-tags').value.split(',').map(t => t.trim()).filter(Boolean);
+      if (!content) { AEON.toast('Content is required', 'warn'); return; }
+      try {
+        await AEON.api('/api/memory', { method: 'POST', body: { title: title || 'Untitled', content, tags } });
+        AEON.toast('Memory saved', 'success');
+        closeModal();
+        load();
+      } catch (e) { AEON.toast(e.message, 'error'); }
+    }
+
+    async function deleteMemory(id) {
+      if (!confirm('Delete this memory?')) return;
+      await AEON.api(`/api/memory/${id}`, { method: 'DELETE' });
+      AEON.toast('Deleted', 'success');
+      load();
+    }
+
+    async function summarize(id) {
+      try {
+        AEON.loading(true);
+        const { summary } = await AEON.api(`/api/memory/${id}/summarize`, { method: 'POST' });
+        AEON.loading(false);
+        alert(summary);
+      } catch (e) { AEON.loading(false); AEON.toast(e.message, 'error'); }
+    }
+
+    render();
+    load();
+  </script>
+</body>
+</html>

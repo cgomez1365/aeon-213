@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AEON — Deep Research</title>
+  <link rel="stylesheet" href="/public/css/aeon.css">
+  <style>
+    .research-layout { display: grid; grid-template-columns: 280px 1fr; gap: 16px; min-height: calc(100vh - 160px); }
+    .reports-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; overflow-y: auto; }
+    .report-item { padding: 10px 12px; border-radius: var(--radius-sm); cursor: pointer; border: 1px solid transparent; margin-bottom: 6px; }
+    .report-item:hover, .report-item.active { background: var(--surface2); border-color: var(--border2); }
+    .report-topic { font-size: 13px; color: var(--text); margin-bottom: 3px; line-height: 1.4; }
+    .report-meta { font-size: 11px; color: var(--text-muted); display: flex; gap: 6px; align-items: center; }
+
+    /* Report viewer */
+    .report-view { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 28px; overflow-y: auto; }
+    .report-intro { font-size: 14px; color: var(--text-dim); line-height: 1.8; margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--border); }
+    .report-section { margin-bottom: 24px; }
+    .report-section h2 { font-size: 16px; font-weight: 600; color: var(--text); margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+    .report-section p { font-size: 14px; color: var(--text-dim); line-height: 1.8; margin-bottom: 8px; }
+
+    /* Inline citations */
+    .cite { display: inline-flex; align-items: center; justify-content: center;
+      width: 18px; height: 18px; border-radius: 3px;
+      background: var(--accent-dim); color: var(--accent);
+      font-size: 10px; font-weight: 700; cursor: pointer;
+      text-decoration: none; margin: 0 1px; vertical-align: super;
+      transition: background 0.1s; }
+    .cite:hover { background: var(--accent); color: #fff; }
+
+    /* Sources list */
+    .sources-section { margin-top: 28px; padding-top: 20px; border-top: 2px solid var(--border); }
+    .sources-section h3 { font-size: 12px; letter-spacing: 2px; color: var(--text-muted); text-transform: uppercase; margin-bottom: 14px; }
+    .source-item { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .source-item:last-child { border-bottom: none; }
+    .source-num { width: 22px; height: 22px; border-radius: 3px; background: var(--accent-dim); color: var(--accent); font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; }
+    .source-body { flex: 1; min-width: 0; }
+    .source-title { font-size: 13px; color: var(--text); margin-bottom: 2px; }
+    .source-url { font-size: 11px; color: var(--accent); text-decoration: none; font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+    .source-url:hover { text-decoration: underline; }
+    .source-domain { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+    /* Search status banner */
+    .search-status { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: var(--radius-sm); font-size: 12px; margin-bottom: 16px; }
+    .search-status.live { background: rgba(76,175,80,0.08); border: 1px solid rgba(76,175,80,0.3); color: var(--text-dim); }
+    .search-status.offline { background: rgba(255,193,7,0.08); border: 1px solid rgba(255,193,7,0.3); color: var(--text-muted); }
+    .search-status a { color: var(--accent); text-decoration: underline; cursor: pointer; }
+
+    /* Phase progress */
+    .phases { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-muted); margin: 12px 0; }
+    .phase { padding: 3px 10px; border-radius: 99px; background: var(--surface2); border: 1px solid var(--border2); transition: all 0.2s; }
+    .phase.active { border-color: var(--accent); color: var(--accent); }
+    .phase.done { border-color: var(--success); color: var(--success); }
+    .phase-arrow { color: var(--border2); }
+
+    .queries-list { background: var(--surface2); border-radius: var(--radius-sm); padding: 10px 14px; margin: 8px 0; }
+    .queries-list li { font-size: 12px; color: var(--text-muted); font-family: var(--mono); margin-bottom: 4px; line-height: 1.5; }
+
+    @media (max-width: 768px) {
+      .research-layout { grid-template-columns: 1fr; min-height: auto; gap: 12px; }
+      .reports-panel { max-height: 200px; overflow-y: auto; }
+      .report-view { padding: 16px; }
+      .phases { flex-wrap: wrap; gap: 4px; }
+      .source-url { white-space: normal; word-break: break-all; }
+    }
+  </style>
+</head>
+<body>
+<div id="app"></div>
+<script src="/public/js/aeon.js"></script>
+<script>
+let reports = [];
+let currentReport = null;
+let searchStatus = { searchReady: false, searchProvider: 'none', message: '' };
+let isRunning = false;
+
+async function init() {
+  [reports, searchStatus] = await Promise.all([
+    AEON.api('/api/deep-research/reports'),
+    AEON.api('/api/deep-research/status')
+  ]);
+  render();
+}
+
+// ── RENDER SHELL ──────────────────────────────────────────────────────────────
+function render() {
+  document.getElementById('app').innerHTML = `
+    <div class="aeon-layout">
+      ${AEON.sidebar('deep-research')}
+      <main class="aeon-main">
+        <div class="page-title">
+          <h1>🔬 Deep Research</h1>
+          <div class="sub">Live web search + AI synthesis. Every fact has a source link.</div>
+        </div>
+
+        <!-- Search provider status -->
+        <div class="search-status ${searchStatus.searchReady ? 'live' : 'offline'}">
+          <span class="dot ${searchStatus.searchReady ? 'dot-on' : 'dot-warn'}"></span>
+          ${searchStatus.searchReady
+            ? `Live web search active via <strong>${searchStatus.searchProvider}</strong>`
+            : `No search provider configured — results will use AI training data only.
+               <a onclick="AEON.nav('settings')">Set up in Settings →</a>`
+          }
+        </div>
+
+        <!-- Input card -->
+        <div class="card mb-16">
+          <div class="flex gap-8" style="align-items:flex-end;flex-wrap:wrap;">
+            <div class="form-group mb-0" style="flex:1;min-width:200px;">
+              <label class="form-label">Research Topic</label>
+              <input id="topic" class="form-input" placeholder="e.g. Causes of World War 1"
+                onkeydown="if(event.key==='Enter')runResearch()">
+            </div>
+            <div class="form-group mb-0">
+              <label class="form-label">Depth</label>
+              <select id="depth" class="form-select">
+                <option value="quick">Quick (3 sections)</option>
+                <option value="standard" selected>Standard (4 sections)</option>
+                <option value="deep">Deep (6 sections, more sources)</option>
+              </select>
+            </div>
+            <button class="btn btn-primary" style="height:38px;" onclick="runResearch()" id="run-btn">
+              🔍 Research
+            </button>
+          </div>
+
+          <div id="progress" style="display:none;margin-top:16px;">
+            <div class="phases">
+              <span id="ph1" class="phase">1 · Generating queries</span>
+              <span class="phase-arrow">→</span>
+              <span id="ph2" class="phase">2 · Searching web</span>
+              <span class="phase-arrow">→</span>
+              <span id="ph3" class="phase">3 · Synthesizing report</span>
+              <span class="phase-arrow">→</span>
+              <span id="ph4" class="phase">4 · Saving</span>
+            </div>
+            <div id="phase-msg" class="text-muted text-sm mt-8"></div>
+            <ul id="queries-preview" class="queries-list hidden"></ul>
+          </div>
+        </div>
+
+        <!-- Research layout -->
+        <div class="research-layout">
+          <div class="reports-panel">
+            <div style="font-size:11px;letter-spacing:2px;color:var(--text-muted);text-transform:uppercase;margin-bottom:12px;">Reports</div>
+            <div id="report-list"></div>
+          </div>
+          <div id="report-view" class="report-view">
+            <div class="text-muted" style="font-size:13px;padding:20px 0;">
+              Enter a topic above and click Research, or select a saved report.
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  `;
+  renderReportList();
+}
+
+// ── REPORT LIST ───────────────────────────────────────────────────────────────
+function renderReportList() {
+  const el = document.getElementById('report-list');
+  if (!el) return;
+  if (reports.length === 0) {
+    el.innerHTML = '<div class="text-muted" style="font-size:12px;">No reports yet</div>';
+    return;
+  }
+  el.innerHTML = AEON.capList(reports, r => `
+    <div class="report-item ${currentReport?.id === r.id ? 'active' : ''}" onclick="loadReport('${r.id}')">
+      <div class="report-topic">${r.topic}</div>
+      <div class="report-meta">
+        <span class="dot ${r.searchUsed ? 'dot-on' : 'dot-warn'}" style="width:6px;height:6px;"></span>
+        ${r.searchUsed ? `${r.sourceCount} sources` : 'no live search'}
+        · ${new Date(r.createdAt).toLocaleDateString()}
+      </div>
+    </div>
+  `, shownReports, 'moreReports');
+}
+let shownReports = 30;
+function moreReports() { shownReports += 30; renderReportList(); }
+
+// ── RUN RESEARCH ──────────────────────────────────────────────────────────────
+async function runResearch() {
+  const topic = document.getElementById('topic').value.trim();
+  if (!topic) { AEON.toast('Enter a topic first', 'warn'); return; }
+  if (isRunning) return;
+  isRunning = true;
+
+  const depth = document.getElementById('depth').value;
+  const progress = document.getElementById('progress');
+  const runBtn = document.getElementById('run-btn');
+  progress.style.display = 'block';
+  runBtn.disabled = true;
+  runBtn.textContent = 'Researching...';
+
+  const phases = ['ph1','ph2','ph3','ph4'];
+  const msgs = [
+    'Generating targeted search queries...',
+    searchStatus.searchReady ? `Searching the web via ${searchStatus.searchProvider}...` : 'No search provider — using AI knowledge...',
+    'Reading sources and writing report...',
+    'Saving to your reports and Memory...'
+  ];
+
+  function setPhase(n) {
+    phases.forEach((id, i) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.className = 'phase' + (i < n - 1 ? ' done' : i === n - 1 ? ' active' : '');
+    });
+    document.getElementById('phase-msg').textContent = msgs[n - 1] || '';
+  }
+
+  setPhase(1);
+  // Stagger phase indicators to give feedback during the ~30-60s run
+  const t2 = setTimeout(() => setPhase(2), 3000);
+  const t3 = setTimeout(() => setPhase(3), searchStatus.searchReady ? 10000 : 4000);
+
+  try {
+    const report = await AEON.api('/api/deep-research/run', {
+      method: 'POST',
+      body: { topic, depth }
+    });
+
+    clearTimeout(t2); clearTimeout(t3);
+    setPhase(4);
+
+    // Show queries that were used
+    if (report.searchQueries?.length) {
+      const qList = document.getElementById('queries-preview');
+      qList.classList.remove('hidden');
+      qList.innerHTML = report.searchQueries.map(q => `<li>${q}</li>`).join('');
+    }
+
+    setTimeout(() => {
+      phases.forEach(id => { const el = document.getElementById(id); if (el) el.className = 'phase done'; });
+      document.getElementById('phase-msg').textContent = `✓ Done — ${report.sources?.length || 0} sources found`;
+    }, 500);
+
+    AEON.toast(`Report complete — ${report.sources?.length || 0} sources`, 'success');
+    currentReport = report;
+    reports.unshift({
+      id: report.id, topic: report.topic, depth: report.depth,
+      searchUsed: report.searchUsed, sourceCount: (report.sources||[]).length,
+      createdAt: report.createdAt
+    });
+    renderReportList();
+    renderReport(report);
+  } catch (e) {
+    clearTimeout(t2); clearTimeout(t3);
+    progress.style.display = 'none';
+    AEON.toast(e.message, 'error');
+  }
+
+  isRunning = false;
+  runBtn.disabled = false;
+  runBtn.textContent = '🔍 Research';
+}
+
+// ── LOAD SAVED REPORT ─────────────────────────────────────────────────────────
+async function loadReport(id) {
+  try {
+    const report = await AEON.api(`/api/deep-research/reports/${id}`);
+    currentReport = report;
+    renderReportList();
+    renderReport(report);
+  } catch (e) { AEON.toast(e.message, 'error'); }
+}
+
+// ── RENDER REPORT ─────────────────────────────────────────────────────────────
+function renderReport(r) {
+  const el = document.getElementById('report-view');
+  if (!el) return;
+
+  // Convert [N] inline citations to clickable superscript links
+  function linkCitations(text) {
+    return text.replace(/\[(\d+)\]/g, (_, n) => {
+      const src = r.sources?.[parseInt(n) - 1];
+      if (!src) return `<span class="cite">${n}</span>`;
+      return `<a class="cite" href="${src.url}" target="_blank" rel="noopener" title="${src.title}">${n}</a>`;
+    });
+  }
+
+  // Convert plain text paragraphs with citation links
+  function renderContent(text) {
+    return text.split('\n').filter(l => l.trim()).map(l => {
+      if (l.startsWith('## ')) return ''; // skip sub-headings already in section.title
+      return `<p>${linkCitations(l)}</p>`;
+    }).join('');
+  }
+
+  const sectionsHtml = (r.sections || []).map(s => `
+    <div class="report-section">
+      <h2>${s.title}</h2>
+      ${renderContent(s.content || '')}
+    </div>
+  `).join('');
+
+  // Sources list
+  const sourcesHtml = r.sources?.length > 0 ? `
+    <div class="sources-section">
+      <h3>Sources (${r.sources.length})</h3>
+      ${r.sources.map((s, i) => `
+        <div class="source-item">
+          <div class="source-num">${i + 1}</div>
+          <div class="source-body">
+            <div class="source-title">${s.title || 'Untitled'}</div>
+            <a class="source-url" href="${s.url}" target="_blank" rel="noopener">${s.url}</a>
+            <div class="source-domain">${s.source || ''}</div>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  ` : `
+    <div class="sources-section">
+      <div class="alert alert-warn">
+        This report was generated without live web search. Sources are AI training data —
+        verify facts independently. Set up a search provider in Settings for linked sources.
+      </div>
+    </div>
+  `;
+
+  el.innerHTML = `
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:16px;gap:12px;">
+      <h1 style="font-size:20px;flex:1;">${r.topic}</h1>
+      <button class="btn btn-danger" style="padding:4px 12px;font-size:11px;flex-shrink:0;" onclick="deleteReport('${r.id}')">Delete</button>
+    </div>
+
+    <div style="display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap;">
+      <span class="badge badge-dim">${r.depth}</span>
+      ${r.searchUsed
+        ? `<span class="badge badge-success">🌐 ${r.sources.length} live sources · ${r.searchProvider}</span>`
+        : `<span class="badge badge-warn">⚠ AI training data only</span>`
+      }
+      <span class="text-muted text-sm">${new Date(r.createdAt).toLocaleString()}</span>
+    </div>
+
+    ${r.intro ? `<div class="report-intro">${linkCitations(r.intro)}</div>` : ''}
+    ${sectionsHtml}
+    ${sourcesHtml}
+  `;
+}
+
+// ── DELETE REPORT ─────────────────────────────────────────────────────────────
+async function deleteReport(id) {
+  if (!confirm('Delete this report?')) return;
+  await AEON.api(`/api/deep-research/reports/${id}`, { method: 'DELETE' });
+  reports = reports.filter(r => r.id !== id);
+  currentReport = null;
+  renderReportList();
+  document.getElementById('report-view').innerHTML =
+    '<div class="text-muted" style="font-size:13px;padding:20px 0;">Report deleted.</div>';
+  AEON.toast('Deleted', 'success');
+}
+
+init();
+</script>
+</body>
+</html>

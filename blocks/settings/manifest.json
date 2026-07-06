@@ -1,0 +1,11 @@
+{
+  "name": "settings",
+  "version": "1.0.0",
+  "description": "First-run wizard and system configuration hub. The only block that can write settings.json.",
+  "icon": "⚙️",
+  "author": "AEON",
+  "permissions": ["write:settings", "read:settings", "read:activity"],
+  "loadOrder": 0,
+  "locked": true,
+  "notes": "This block is the gateway. New users land here first. It writes the settings.json that unlocks all other blocks."
+}

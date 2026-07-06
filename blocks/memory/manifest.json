@@ -1,0 +1,10 @@
+{
+  "name": "memory",
+  "version": "1.0.0",
+  "description": "Persistent context store. Create, search, and manage memories. Powers Second Brain retrieval.",
+  "icon": "🧠",
+  "author": "AEON",
+  "permissions": ["write:memory", "read:memory", "read:settings", "call:ai"],
+  "loadOrder": 2,
+  "notes": "Memories are JSON files in /data/memory/. Each block can push to memory. This block is the UI for managing them."
+}

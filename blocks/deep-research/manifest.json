@@ -1,0 +1,16 @@
+{
+  "name": "deep-research",
+  "version": "1.0.0",
+  "description": "Multi-step AI research engine. Give it a topic, get a structured report. Saves findings to Memory.",
+  "icon": "🔬",
+  "author": "AEON",
+  "permissions": [
+    "call:ai",
+    "write:data/research",
+    "write:memory",
+    "read:settings"
+  ],
+  "loadOrder": 5,
+  "notes": "Deep Research runs a 3-phase pipeline: outline → expand each section → synthesize final report. Each phase is a separate AI call.",
+  "label": "Research"
+}

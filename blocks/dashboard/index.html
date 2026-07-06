@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AEON — Dashboard</title>
+  <link rel="stylesheet" href="/public/css/aeon.css">
+  <style>
+    .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
+    .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; text-align: center; }
+    .stat-num { font-size: 36px; font-weight: 700; color: var(--accent); font-family: var(--mono); }
+    .stat-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-top: 4px; }
+    .block-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .block-tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; cursor: pointer; transition: all 0.15s; text-align: center; text-decoration: none; display: block; }
+    .block-tile:hover { border-color: var(--accent); background: var(--surface2); }
+    .block-tile .icon { font-size: 28px; margin-bottom: 8px; }
+    .block-tile .name { font-size: 12px; color: var(--text-dim); }
+    .activity-row { padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--text-muted); display: flex; gap: 12px; }
+    .activity-time { color: var(--text-muted); flex-shrink: 0; font-family: var(--mono); }
+    .activity-block { color: var(--accent); flex-shrink: 0; width: 100px; }
+    .greeting { font-size: 22px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="/public/js/aeon.js"></script>
+  <script>
+    let BLOCKS = []; // populated from live /api/blocks — never hardcoded
+
+    function getGreeting(name) {
+      const h = new Date().getHours();
+      const part = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+      return `${part}, ${name}.`;
+    }
+
+    function render(s) {
+      document.getElementById('app').innerHTML = `
+        <div class="aeon-layout">
+          ${AEON.sidebar('dashboard')}
+          <main class="aeon-main">
+            <div class="page-title">
+              <div class="greeting">${getGreeting(s.owner)}</div>
+              <div class="sub">AEON v${s.version} — ${s.aiProvider}/${s.aiModel}</div>
+            </div>
+
+            <div class="stat-grid">
+              <div class="stat-card">
+                <div class="stat-num">${s.memoryCount}</div>
+                <div class="stat-label">Memories</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-num">${s.fileCount}</div>
+                <div class="stat-label">Files</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-num">${s.embeddingCount}</div>
+                <div class="stat-label">Embeddings</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><h3>Blocks</h3></div>
+              <div class="block-grid">
+                ${BLOCKS.map(b => `
+                  <a href="/blocks/${b.name}" class="block-tile">
+                    <div class="icon">${b.icon}</div>
+                    <div class="name">${b.label}</div>
+                  </a>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Recent Activity</h3>
+                <a href="/blocks/activity" class="btn btn-ghost" style="font-size:11px;padding:4px 10px;">View All</a>
+              </div>
+              ${s.recentActivity.length === 0
+                ? '<div class="text-muted" style="font-size:13px;">No activity yet. Start by uploading a file or creating a memory.</div>'
+                : s.recentActivity.map(a => `
+                    <div class="activity-row">
+                      <span class="activity-time">${new Date(a.timestamp).toLocaleTimeString()}</span>
+                      <span class="activity-block">${a.block}</span>
+                      <span>${a.action}</span>
+                    </div>
+                  `).join('')
+              }
+            </div>
+          </main>
+        </div>
+      `;
+    }
+
+    async function init() {
+      try {
+        const [s, blocks] = await Promise.all([
+          AEON.api('/api/dashboard/status'),
+          AEON.api('/api/blocks')
+        ]);
+        BLOCKS = blocks;
+        render(s);
+      } catch (e) {
+        AEON.toast('Could not load dashboard: ' + e.message, 'error');
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

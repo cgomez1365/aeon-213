@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AEON — Second Brain</title>
+  <link rel="stylesheet" href="/public/css/aeon.css">
+  <style>
+    .sb-wrap { display: flex; height: calc(100vh - 0px); overflow: hidden; }
+    .sb-sidebar { width: 220px; flex-shrink: 0; border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+    .sb-sidebar-search { padding: 10px 12px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .sb-sidebar-search input { width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); padding: 5px 10px; font-size: 12px; }
+    .sb-sidebar-search input:focus { outline: none; border-color: var(--accent); }
+    .sb-sidebar-body { flex: 1; overflow-y: auto; padding-bottom: 16px; }
+    .sb-group-header { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 4px; cursor: pointer; user-select: none; }
+    .sb-group-header:hover { background: var(--surface2); }
+    .sb-group-title { font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-muted); }
+    .sb-group-count { font-size: 10px; color: var(--text-muted); background: var(--surface2); padding: 1px 6px; border-radius: 10px; }
+    .sb-group-toggle { font-size: 10px; color: var(--text-muted); }
+    .doc-item { display: flex; align-items: center; gap: 7px; padding: 6px 12px 6px 16px; cursor: pointer; font-size: 12px; color: var(--text-muted); border-left: 2px solid transparent; transition: all 0.1s; }
+    .doc-item:hover { background: var(--surface2); color: var(--text); }
+    .doc-item.active { border-left-color: var(--accent); background: rgba(124,106,255,0.07); color: var(--text); }
+    .doc-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .show-more { font-size: 11px; color: var(--accent); padding: 4px 16px; cursor: pointer; opacity: 0.7; }
+    .show-more:hover { opacity: 1; }
+
+    /* Main */
+    .sb-main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+    .sb-hero { padding: 28px 32px 16px; flex-shrink: 0; }
+    .sb-hero h1 { font-size: 22px; margin-bottom: 4px; }
+    .sb-search-box { display: flex; gap: 8px; }
+    .sb-search-box input { flex: 1; font-size: 14px; padding: 10px 14px; }
+    .sb-focus-bar { display: flex; align-items: center; gap: 8px; padding: 8px 32px; border-bottom: 1px solid var(--border); background: rgba(124,106,255,0.06); flex-shrink: 0; font-size: 12px; color: var(--text-dim); }
+    .sb-stat-bar { display: flex; align-items: center; gap: 8px; padding: 8px 32px; border-bottom: 1px solid var(--border); flex-shrink: 0; flex-wrap: wrap; }
+    .sb-results { flex: 1; overflow-y: auto; padding: 20px 32px; }
+
+    .answer-block { background: var(--surface); border: 1px solid var(--border2); border-radius: var(--radius); padding: 18px 22px; margin-bottom: 14px; }
+    .answer-label { font-size: 10px; letter-spacing: 2px; color: var(--accent); text-transform: uppercase; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; }
+    .answer-text { font-size: 14px; color: var(--text); line-height: 1.8; white-space: pre-wrap; }
+    .source-card { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 6px; }
+    .source-header { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; }
+    .source-title { font-size: 12px; font-weight: 600; color: var(--text); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .source-text { font-size: 11px; color: var(--text-muted); line-height: 1.5; }
+    .src-badge { display: inline-flex; font-size: 10px; padding: 2px 6px; border-radius: 3px; flex-shrink: 0; }
+    .src-files    { background: rgba(99,102,241,0.15);  color: #818cf8; }
+    .src-memory   { background: rgba(16,185,129,0.15);  color: #34d399; }
+    .src-research { background: rgba(245,158,11,0.15);  color: #fbbf24; }
+    .src-other    { background: rgba(100,116,139,0.2);  color: var(--text-muted); }
+    .empty-state { text-align: center; padding: 60px 24px; }
+    .empty-state .icon { font-size: 48px; margin-bottom: 16px; }
+    .mode-tabs { display: flex; gap: 4px; background: var(--surface2); border-radius: var(--radius); padding: 3px; }
+    .mode-tab { flex: 1; text-align: center; padding: 5px 10px; font-size: 12px; border-radius: calc(var(--radius) - 2px); cursor: pointer; color: var(--text-muted); border: none; background: none; transition: all 0.15s; }
+    .mode-tab.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
+    .passage-card { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px; }
+    .passage-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    .passage-text { font-size: 13px; color: var(--text); line-height: 1.8; white-space: pre-wrap; font-family: var(--mono); background: var(--surface); border-radius: var(--radius-sm); padding: 12px; border-left: 3px solid var(--accent); }
+    .score-bar { height: 3px; border-radius: 2px; background: var(--border); margin-top: 8px; }
+    .score-fill { height: 100%; border-radius: 2px; background: var(--accent); }
+
+    @media (max-width: 768px) {
+      .sb-wrap { flex-direction: column; height: auto; overflow: visible; }
+      .sb-sidebar { width: 100%; border-right: none; border-bottom: 1px solid var(--border); max-height: 220px; overflow-y: auto; flex-shrink: 0; }
+      .sb-main { overflow: visible; }
+      .sb-hero { padding: 16px 16px 12px; }
+      .sb-hero h1 { font-size: 18px; }
+      .sb-search-box { flex-direction: column; }
+      .sb-focus-bar, .sb-stat-bar { padding: 8px 16px; }
+      .sb-results { padding: 14px 16px; overflow: visible; }
+      .answer-block { padding: 14px; }
+      .mode-tabs { margin-bottom: 12px; }
+    }
+  </style>
+</head>
+<body>
+<div id="app"></div>
+<script src="/public/js/aeon.js"></script>
+<script>
+  let stats     = { total: 0, bySource: {}, embedProvider: '' };
+  let focusDoc  = null;
+  let allDocs   = { files: [], memory: [] };
+  let qaHistory = [];
+  let sidebarFilter = '';
+  let collapsed = { files: false, memory: false };
+  const SHOW_LIMIT = 5;
+  let showAll = { files: false, memory: false };
+  let activeMode = 'answer'; // 'answer' | 'passages' | 'draft'
+
+  // Conversation session — stable id so auto-saves UPDATE the same chat, never duplicate
+  let sessionId  = null;
+  let sessions   = [];   // saved conversations list
+  let sessionCommitted = false;
+
+  // ── INIT ─────────────────────────────────────────────────────────────────────
+  async function init() {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('focus')) focusDoc = { id: params.get('focus'), name: params.get('name') || 'Document', source: 'files' };
+    await Promise.all([loadStats(), loadDocs()]);
+    renderAll();
+
+    // Self-heal: content exists but nothing is indexed → sync automatically.
+    // Incremental sync only embeds what's missing, so this is safe on API limits.
+    const docCount = allDocs.files.length + allDocs.memory.length;
+    if (stats.total === 0 && docCount > 0) {
+      AEON.toast(`Index empty but ${docCount} docs found — rebuilding automatically…`, 'info');
+      await reindex(false);
+    }
+  }
+
+  async function loadStats() {
+    try { stats = await AEON.api('/api/second-brain/stats'); } catch {}
+  }
+
+  async function loadDocs() {
+    try {
+      const [files, mems] = await Promise.all([
+        AEON.api('/api/files'),
+        AEON.api('/api/memory')
+      ]);
+      allDocs.files  = files.map(f => ({ id: f.id, name: f.originalName, source: 'files',  icon: '📄' }));
+      allDocs.memory = mems.map(m  => ({ id: m.id, name: m.title,         source: 'memory', icon: '🧠' }));
+    } catch {}
+    try { sessions = await AEON.api('/api/second-brain/sessions'); } catch {}
+  }
+
+  // ── CONVERSATION SESSIONS ─────────────────────────────────────────────────────
+  // Auto-save after every turn. Same sessionId = same file on disk (upsert),
+  // so a chat is never saved twice — it's sequentially updated.
+  async function autosaveSession() {
+    if (!sessionId || qaHistory.length === 0) return;
+    try {
+      const r = await AEON.api('/api/second-brain/sessions', {
+        method: 'POST',
+        body: { id: sessionId, history: qaHistory }
+      });
+      sessionCommitted = r.committed;
+      sessions = await AEON.api('/api/second-brain/sessions');
+      updateSidebar();
+    } catch {}
+  }
+
+  async function resumeSession(id) {
+    try {
+      const s = await AEON.api(`/api/second-brain/sessions/${id}`);
+      sessionId        = s.id;
+      qaHistory        = s.history || [];
+      sessionCommitted = !!s.memoryId;
+      focusDoc = null; updateFocusBar();
+
+      const resultArea = document.getElementById('result-area');
+      resultArea.innerHTML = `
+        <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">
+          Resumed: <strong style="color:var(--text);">${s.title}</strong> · ${qaHistory.length} turn${qaHistory.length!==1?'s':''}
+          ${sessionCommitted ? '<span class="badge badge-success" style="margin-left:6px;">in memory</span>' : ''}
+        </div>
+        ${qaHistory.map(item => `
+          <div style="border-left:2px solid var(--border2);padding:8px 14px;margin-bottom:10px;">
+            <div style="font-size:11px;color:var(--accent);margin-bottom:4px;">${item.mode === 'draft' ? '✍️' : '💬'} ${item.q}</div>
+            <div style="font-size:12px;color:var(--text-dim);line-height:1.6;white-space:pre-wrap;">${item.a || ''}</div>
+          </div>
+        `).join('')}
+      `;
+      document.getElementById('question').placeholder = 'Continue this conversation…';
+      document.getElementById('question').focus();
+      updateSidebar();
+    } catch (e) { AEON.toast('Could not load conversation: ' + e.message, 'error'); }
+  }
+
+  // Commit chat → becomes a searchable Memory. Re-committing UPDATES the same
+  // memory (session remembers its memoryId) — never duplicates.
+  async function commitSession(id, ev) {
+    if (ev) ev.stopPropagation();
+    try {
+      await AEON.api(`/api/second-brain/sessions/${id || sessionId}/commit`, { method: 'POST' });
+      AEON.toast('Chat saved to Memory — now searchable', 'success');
+      if ((id || sessionId) === sessionId) sessionCommitted = true;
+      await Promise.all([loadStats(), loadDocs()]);
+      updateStatBar(); updateSidebar();
+    } catch (e) { AEON.toast('Commit failed: ' + e.message, 'error'); }
+  }
+
+  async function deleteSession(id, ev) {
+    if (ev) ev.stopPropagation();
+    if (!confirm('Delete this conversation? (Committed memories stay.)')) return;
+    try {
+      await AEON.api(`/api/second-brain/sessions/${id}`, { method: 'DELETE' });
+      if (id === sessionId) { sessionId = null; qaHistory = []; sessionCommitted = false; }
+      sessions = await AEON.api('/api/second-brain/sessions');
+      updateSidebar();
+    } catch (e) { AEON.toast(e.message, 'error'); }
+  }
+
+  function newConversation() {
+    sessionId = null; qaHistory = []; sessionCommitted = false;
+    document.getElementById('result-area').innerHTML = '';
+    document.getElementById('question').placeholder = focusDoc ? `Ask about "${focusDoc.name}"…` : 'What do you want to know?';
+    document.getElementById('question').focus();
+    updateSidebar();
+  }
+
+  // ── SIDEBAR ───────────────────────────────────────────────────────────────────
+  function renderSidebar() {
+    const q = sidebarFilter.toLowerCase();
+
+    const groups = [
+      { key: 'files',  label: 'Files',   docs: allDocs.files },
+      { key: 'memory', label: 'Memory',  docs: allDocs.memory }
+    ];
+
+    const filteredSessions = q ? sessions.filter(s => (s.title || '').toLowerCase().includes(q)) : sessions;
+    const convHtml = filteredSessions.length === 0 ? '' : `
+      <div class="sb-group-header" onclick="toggleGroup('sessions')">
+        <span class="sb-group-title">Conversations</span>
+        <span class="sb-group-count">${filteredSessions.length}</span>
+      </div>
+      ${collapsed.sessions ? '' : filteredSessions.slice(0, showAll.sessions ? 999 : SHOW_LIMIT).map(s => `
+        <div class="doc-item ${sessionId === s.id ? 'active' : ''}" onclick="resumeSession('${s.id}')" title="${(s.title||'').replace(/"/g,'&quot;')} · ${s.turns} turns">
+          <span>${s.committed ? '📌' : '💬'}</span>
+          <span class="doc-name">${s.title || 'Conversation'}</span>
+          ${!s.committed ? `<span onclick="commitSession('${s.id}', event)" title="Save to Memory (searchable)" style="opacity:0.5;font-size:11px;">💾</span>` : ''}
+          <span onclick="deleteSession('${s.id}', event)" title="Delete conversation" style="opacity:0.4;font-size:11px;">✕</span>
+        </div>
+      `).join('') + (filteredSessions.length > SHOW_LIMIT && !showAll.sessions
+        ? `<div class="show-more" onclick="toggleShowAll('sessions')">+${filteredSessions.length - SHOW_LIMIT} more…</div>` : '')}
+    `;
+
+    const newChatBtn = (sessionId || qaHistory.length > 0) ? `
+      <div style="padding:6px 12px 0;">
+        <button class="btn btn-ghost" style="width:100%;font-size:11px;padding:3px 8px;" onclick="newConversation()">＋ New conversation</button>
+      </div>
+    ` : '';
+
+    const clearFocusBtn = focusDoc ? `
+      <div style="padding:6px 12px;">
+        <button class="btn btn-ghost" style="width:100%;font-size:11px;padding:3px 8px;opacity:0.7;" onclick="clearFocus()">✕ Clear focus · search all</button>
+      </div>
+    ` : '';
+
+    const groupHtml = groups.map(({ key, label, docs }) => {
+      const filtered = q ? docs.filter(d => d.name.toLowerCase().includes(q)) : docs;
+      if (filtered.length === 0 && q) return '';
+
+      const isCollapsed = collapsed[key];
+      const limit       = showAll[key] ? filtered.length : SHOW_LIMIT;
+      const visible     = filtered.slice(0, limit);
+
+      return `
+        <div class="sb-group-header" onclick="toggleGroup('${key}')">
+          <span class="sb-group-title">${label}</span>
+          <span class="sb-group-count">${filtered.length}</span>
+        </div>
+        ${isCollapsed ? '' : `
+          ${visible.map(d => `
+            <div class="doc-item ${focusDoc?.id === d.id ? 'active' : ''}" onclick="setFocus('${d.id}','${d.name.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}','${d.source}')">
+              <span>${d.icon}</span>
+              <span class="doc-name" title="${d.name}">${d.name}</span>
+            </div>
+          `).join('')}
+          ${filtered.length > SHOW_LIMIT && !showAll[key]
+            ? `<div class="show-more" onclick="toggleShowAll('${key}')">+${filtered.length - SHOW_LIMIT} more…</div>`
+            : filtered.length > SHOW_LIMIT
+              ? `<div class="show-more" onclick="toggleShowAll('${key}')">Show less</div>`
+              : ''
+          }
+        `}
+      `;
+    }).join('');
+
+    return `
+      <div class="sb-sidebar-search">
+        <input placeholder="Filter documents…" oninput="filterSidebar(this.value)" value="${sidebarFilter}">
+      </div>
+      <div class="sb-sidebar-body">
+        ${newChatBtn}
+        ${clearFocusBtn}
+        ${convHtml}
+        ${groupHtml || '<div style="padding:16px;font-size:12px;color:var(--text-muted);">No matches.</div>'}
+      </div>
+    `;
+  }
+
+  function filterSidebar(val) { sidebarFilter = val; updateSidebar(); }
+  function toggleGroup(key)   { collapsed[key] = !collapsed[key]; updateSidebar(); }
+  function toggleShowAll(key) { showAll[key]   = !showAll[key];   updateSidebar(); }
+  function updateSidebar()    { document.getElementById('sb-sidebar').innerHTML = renderSidebar(); }
+
+  // ── FOCUS ─────────────────────────────────────────────────────────────────────
+  function setFocus(id, name, source) {
+    focusDoc  = { id, name, source };
+    qaHistory = [];
+    document.getElementById('result-area').innerHTML = '';
+    document.getElementById('question').placeholder  = `Ask about "${name}"…`;
+    updateFocusBar();
+    updateSidebar();
+  }
+
+  function clearFocus() {
+    focusDoc  = null;
+    qaHistory = [];
+    document.getElementById('result-area').innerHTML = '';
+    document.getElementById('question').placeholder  = 'What do you want to know?';
+    updateFocusBar();
+    updateSidebar();
+  }
+
+  function updateFocusBar() {
+    const bar = document.getElementById('focus-bar');
+    if (!bar) return;
+    if (focusDoc) {
+      bar.style.display = 'flex';
+      bar.innerHTML = `
+        <span>📌 Focused on <strong>${focusDoc.name}</strong></span>
+        <button class="btn btn-ghost" style="font-size:11px;padding:2px 8px;margin-left:auto;" onclick="clearFocus()">✕ Clear</button>
+      `;
+    } else {
+      bar.style.display = 'none';
+    }
+  }
+
+  // ── STAT BAR ──────────────────────────────────────────────────────────────────
+  function srcClass(src) {
+    if (src === 'files')         return 'src-files';
+    if (src === 'memory')        return 'src-memory';
+    if (src === 'deep-research') return 'src-research';
+    return 'src-other';
+  }
+
+  function updateStatBar() {
+    const bar = document.getElementById('stat-bar');
+    if (!bar) return;
+    const chips = Object.entries(stats.bySource).map(([s, n]) =>
+      `<span class="src-badge ${srcClass(s)}">${s} · ${n}</span>`
+    );
+    bar.innerHTML = `
+      <span class="badge badge-dim">${stats.total} chunks</span>
+      ${chips.join('')}
+      ${stats.total > 0 ? `
+        <button class="btn btn-ghost" style="font-size:11px;padding:2px 8px;margin-left:auto;" onclick="reindex(false)" title="Only embeds new/changed docs, removes deleted — saves API calls">⟳ Sync</button>
+        <button class="btn btn-ghost" style="font-size:11px;padding:2px 8px;opacity:0.6;" onclick="reindex(true)" title="Wipe and rebuild everything — use after switching embed provider">⟳ Full re-index</button>
+      ` : ''}
+    `;
+  }
+
+  // ── FULL RENDER ───────────────────────────────────────────────────────────────
+  function renderAll() {
+    document.getElementById('app').innerHTML = `
+      <div class="aeon-layout" style="padding:0;overflow:hidden;">
+        ${AEON.sidebar('second-brain')}
+        <div class="sb-wrap">
+
+          <div class="sb-sidebar" id="sb-sidebar-wrap">
+            <div id="sb-sidebar">${renderSidebar()}</div>
+          </div>
+
+          <div class="sb-main">
+            <div class="sb-hero">
+              <h1>🌐 Second Brain</h1>
+              <div class="sub" style="margin-bottom:14px;">${focusDoc ? `Focused on <strong>${focusDoc.name}</strong>` : 'Ask anything — searches all your files, memories, and research.'}</div>
+              <div class="sb-search-box" style="margin-bottom:10px;">
+                <input id="question" class="form-input" placeholder="${focusDoc ? `Ask about "${focusDoc.name}"…` : 'What do you want to know?'}" onkeydown="if(event.key==='Enter')ask()">
+                <button class="btn btn-primary" onclick="ask()">Go</button>
+              </div>
+              <div class="mode-tabs" style="max-width:340px;">
+                <button class="mode-tab ${activeMode==='answer'   ? 'active':''}" onclick="setMode('answer')">💬 Answer</button>
+                <button class="mode-tab ${activeMode==='passages' ? 'active':''}" onclick="setMode('passages')">📄 Passages</button>
+                <button class="mode-tab ${activeMode==='draft'    ? 'active':''}" onclick="setMode('draft')">✍️ Draft</button>
+              </div>
+              <div id="mode-hint" style="font-size:11px;color:var(--text-muted);margin-top:6px;">${modeHint(activeMode)}</div>
+            </div>
+
+            <div id="focus-bar" class="sb-focus-bar" style="display:none;"></div>
+            <div id="stat-bar"  class="sb-stat-bar"></div>
+
+            <div id="result-area" class="sb-results">
+              ${stats.total === 0 ? `
+                <div class="empty-state">
+                  <div class="icon">🧠</div>
+                  <p style="color:var(--text-muted);font-size:14px;margin-bottom:16px;">Your Second Brain is empty.<br>Upload files, save memories, or run a Deep Research.</p>
+                  <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+                    <a href="/blocks/files"  class="btn btn-primary">Go to Files →</a>
+                    <a href="/blocks/memory" class="btn btn-ghost">Go to Memory →</a>
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+
+        </div>
+      </div>
+    `;
+
+    updateFocusBar();
+    updateStatBar();
+    document.getElementById('question').focus();
+  }
+
+  // ── MODE ─────────────────────────────────────────────────────────────────────
+  function modeHint(m) {
+    if (m === 'answer')   return 'AI answers using only your indexed content — cites sources.';
+    if (m === 'passages') return 'Returns exact passages from your files — no AI, just the raw text.';
+    if (m === 'draft')    return 'AI uses your content as source material to write or build something new.';
+    return '';
+  }
+
+  function setMode(m) {
+    activeMode = m;
+    const tabs = document.querySelectorAll('.mode-tab');
+    tabs.forEach(t => t.classList.remove('active'));
+    const idx = ['answer','passages','draft'].indexOf(m);
+    if (tabs[idx]) tabs[idx].classList.add('active');
+    const hint = document.getElementById('mode-hint');
+    if (hint) hint.textContent = modeHint(m);
+    const btn = document.querySelector('.sb-search-box button');
+    if (btn) btn.textContent = m === 'draft' ? 'Draft' : m === 'passages' ? 'Search' : 'Ask';
+  }
+
+  // ── RENDER PASSAGES ───────────────────────────────────────────────────────────
+  function renderPassages(sources, question) {
+    if (sources.length === 0) return `<div class="alert alert-warn">No matching passages found for "${question}".</div>`;
+    return `
+      <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">${sources.length} passage${sources.length!==1?'s':''} found for: <em>${question}</em></div>
+      ${sources.map((s, i) => {
+        const score = parseFloat(s.score);
+        const pct   = Math.round(score * 100);
+        return `
+          <div class="passage-card">
+            <div class="passage-meta">
+              <span class="badge badge-dim">${i + 1}</span>
+              <span style="font-size:13px;font-weight:600;color:var(--text);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.title}</span>
+              <span class="src-badge ${srcClass(s.source)}">${s.source}</span>
+              <span style="font-size:10px;color:var(--text-muted);">chunk ${s.chunkIndex ?? '?'}</span>
+            </div>
+            <div class="passage-text">${s.text}</div>
+            <div class="score-bar"><div class="score-fill" style="width:${Math.min(pct*3,100)}%"></div></div>
+            <div style="font-size:10px;color:var(--text-muted);margin-top:4px;">Relevance: ${pct}%</div>
+          </div>
+        `;
+      }).join('')}
+    `;
+  }
+
+  // ── ASK ───────────────────────────────────────────────────────────────────────
+  async function ask() {
+    const question = document.getElementById('question').value.trim();
+    if (!question) { AEON.toast('Enter a question first', 'warn'); return; }
+
+    const resultArea = document.getElementById('result-area');
+    const spinnerMsg = activeMode === 'passages'
+      ? 'Finding passages…'
+      : activeMode === 'draft'
+        ? 'Drafting from your knowledge base…'
+        : focusDoc ? `Searching "${focusDoc.name}"…` : 'Searching knowledge base…';
+
+    resultArea.innerHTML = `
+      <div class="answer-block">
+        <div style="display:flex;align-items:center;gap:10px;color:var(--text-muted);font-size:13px;">
+          <div class="spinner"></div> ${spinnerMsg}
+        </div>
+      </div>`;
+    document.getElementById('question').value = '';
+
+    try {
+      const body = { question, topN: activeMode === 'passages' ? 10 : 6, mode: activeMode };
+      if (focusDoc) body.focusDocId = focusDoc.id;
+
+      const res = await AEON.api('/api/second-brain/ask', { method: 'POST', body });
+
+      // ── PASSAGES mode ────────────────────────────────────────────────────────
+      if (activeMode === 'passages') {
+        resultArea.innerHTML = renderPassages(res.sources, question);
+        return;
+      }
+
+      // ── ANSWER / DRAFT mode ──────────────────────────────────────────────────
+      if (!sessionId) sessionId = crypto.randomUUID();
+      qaHistory.push({ q: question, a: res.answer, mode: activeMode });
+      autosaveSession(); // fire-and-forget upsert — same chat, sequentially updated
+
+      const modeLabel = activeMode === 'draft' ? '✍️ Draft' : '💬 Answer';
+
+      resultArea.innerHTML = `
+        <div class="answer-block">
+          <div class="answer-label">
+            ${modeLabel}
+            <div style="display:flex;gap:6px;">
+              ${activeMode === 'draft' ? `<button class="btn btn-ghost" style="font-size:11px;padding:3px 10px;" onclick="copyAnswer()">📋 Copy</button>` : ''}
+              <button class="btn btn-ghost" style="font-size:11px;padding:3px 10px;" onclick="saveAnswerToMemory()">💾 Save answer</button>
+              <button class="btn btn-ghost" style="font-size:11px;padding:3px 10px;" onclick="commitSession()" title="Make this whole chat searchable in Second Brain. Committing again updates the same memory.">📌 ${sessionCommitted ? 'Update chat in Memory' : 'Save chat to Memory'}</button>
+            </div>
+          </div>
+          <div class="answer-text" id="latest-answer">${res.answer}</div>
+        </div>
+
+        ${res.sources.length > 0 ? `
+          <details style="margin-bottom:20px;">
+            <summary style="font-size:11px;color:var(--text-muted);cursor:pointer;padding:4px 0;">Sources used (${res.sources.length}) — click to expand</summary>
+            <div style="margin-top:8px;">
+              ${res.sources.map((s, i) => `
+                <div class="source-card">
+                  <div class="source-header">
+                    <span class="badge badge-dim" style="flex-shrink:0;">${i + 1}</span>
+                    <span class="source-title">${s.title}</span>
+                    <span class="src-badge ${srcClass(s.source)}">${s.source}</span>
+                    <span style="font-size:10px;color:var(--text-muted);">chunk ${s.chunkIndex ?? '?'} · ${s.score}</span>
+                  </div>
+                  <div class="source-text">${s.text}</div>
+                </div>
+              `).join('')}
+            </div>
+          </details>
+        ` : ''}
+
+        ${qaHistory.length > 1 ? `
+          <div style="border-top:1px solid var(--border);padding-top:14px;">
+            <div style="font-size:11px;color:var(--text-muted);margin-bottom:10px;">Earlier this session</div>
+            ${qaHistory.slice(0, -1).reverse().map(item => `
+              <div style="border-left:2px solid var(--border2);padding:8px 14px;margin-bottom:10px;">
+                <div style="font-size:11px;color:var(--accent);margin-bottom:4px;">${item.mode === 'draft' ? '✍️' : '💬'} ${item.q}</div>
+                <div style="font-size:12px;color:var(--text-muted);line-height:1.6;">${item.a.slice(0,260)}${item.a.length>260?'…':''}</div>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
+      `;
+
+      await loadStats();
+      updateStatBar();
+    } catch (e) {
+      resultArea.innerHTML = `<div class="alert alert-error">${e.message}</div>`;
+    }
+  }
+
+  function copyAnswer() {
+    const el = document.getElementById('latest-answer');
+    if (!el) return;
+    navigator.clipboard.writeText(el.textContent).then(() => AEON.toast('Copied to clipboard', 'success'));
+  }
+
+  // ── SAVE TO MEMORY ────────────────────────────────────────────────────────────
+  async function saveAnswerToMemory() {
+    const latest = qaHistory[qaHistory.length - 1];
+    if (!latest) return;
+    try {
+      await AEON.api('/api/memory', {
+        method: 'POST',
+        body: {
+          title:   `Q&A: "${latest.q.slice(0, 60)}"${focusDoc ? ` — ${focusDoc.name}` : ''}`,
+          content: `Question: ${latest.q}\n\nAnswer: ${latest.a}${focusDoc ? `\n\nSource: ${focusDoc.name}` : ''}`,
+          tags:    ['qa', focusDoc?.source || 'second-brain'],
+          source:  'second-brain'
+        }
+      });
+      AEON.toast('Saved to Memory', 'success');
+      await loadDocs();
+      updateSidebar();
+    } catch (e) { AEON.toast('Save failed: ' + e.message, 'error'); }
+  }
+
+  // ── RE-INDEX ──────────────────────────────────────────────────────────────────
+  // Sync (default): only embeds new/changed docs, removes deleted ones — cheap on API limits.
+  // Full: wipes and rebuilds everything — use after switching embed providers.
+  async function reindex(full = false) {
+    if (full && !confirm('Full re-index wipes everything and re-embeds all content. This uses API calls for every document. Continue?')) return;
+    AEON.toast(full ? 'Full re-index…' : 'Syncing index (only new/changed)…', 'info');
+    try {
+      const res = await AEON.api(`/api/second-brain/reindex${full ? '?full=1' : ''}`, { method: 'POST' });
+      const r = res.indexed;
+      AEON.toast(`${r.mode}: ${r.embedded} embedded · ${r.skipped} unchanged · ${r.removed} removed`, 'success');
+      if (r.errors?.length) AEON.toast(`${r.errors.length} error(s): ${r.errors[0]}`, 'warn');
+      await loadStats();
+      updateStatBar();
+    } catch (e) { AEON.toast('Re-index failed: ' + e.message, 'error'); }
+  }
+
+  init();
+</script>
+</body>
+</html>

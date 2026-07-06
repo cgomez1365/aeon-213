@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AEON — My Block</title>
+  <!-- Shared styles: use aeon.css classes so your block looks native -->
+  <link rel="stylesheet" href="/public/css/aeon.css">
+  <style>
+    /* Block-specific styles only — shared stuff belongs in aeon.css classes */
+    .item-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 10px; }
+    .item-card:hover { border-color: var(--border2); }
+    .item-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+    .item-content { font-size: 13px; color: var(--text-dim); line-height: 1.6;
+      /* 2-line preview — never let cards become walls of text */
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .item-meta { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 11px; color: var(--text-muted); }
+    .item-actions { margin-left: auto; display: flex; gap: 6px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <!-- REQUIRED: the shared UI kit (AEON.sidebar, AEON.api, AEON.toast, AEON.capList...) -->
+  <script src="/public/js/aeon.js"></script>
+  <script>
+    // ── STATE ─────────────────────────────────────────────────────────────
+    // BLOCK is derived from the URL so this file works unchanged in any folder
+    const BLOCK = location.pathname.split('/').filter(Boolean).pop();
+    const PAGE_SIZE = 25;
+    let items = [];
+    let total = 0;
+
+    // ── LOAD (server-side pagination — the standard pattern) ─────────────
+    async function load() {
+      const page = await AEON.api(`/api/${BLOCK}/items?limit=${PAGE_SIZE}&offset=0`);
+      items = page.items; total = page.total;
+      renderList();
+    }
+    async function loadMore() {
+      const page = await AEON.api(`/api/${BLOCK}/items?limit=${PAGE_SIZE}&offset=${items.length}`);
+      items = items.concat(page.items); total = page.total;
+      renderList();
+    }
+
+    // ── RENDER ────────────────────────────────────────────────────────────
+    function renderList() {
+      const el = document.getElementById('item-list');
+      if (!el) return;
+      // ALWAYS handle the empty state — first-run users see this screen
+      if (items.length === 0) {
+        el.innerHTML = '<div class="text-muted" style="font-size:13px;padding:20px 0;">Nothing here yet. Create your first item above.</div>';
+        return;
+      }
+      const remaining = total - items.length;
+      el.innerHTML = items.map(i => `
+        <div class="item-card">
+          <div class="item-title">${esc(i.title)}</div>
+          <div class="item-content">${esc(i.content)}</div>
+          <div class="item-meta">
+            <span>${new Date(i.updatedAt).toLocaleDateString()}</span>
+            <div class="item-actions">
+              <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;" onclick="runAI('${i.id}')">✨ Summarize</button>
+              <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;" onclick="toMemory('${i.id}')">→ Memory</button>
+              <button class="btn btn-danger" style="padding:3px 8px;font-size:11px;" onclick="del('${i.id}')">Delete</button>
+            </div>
+          </div>
+        </div>
+      `).join('')
+      + (remaining > 0
+          ? `<button class="btn btn-ghost" style="margin:6px auto;display:block;" onclick="loadMore()">Show ${Math.min(PAGE_SIZE, remaining)} more (${remaining} remaining)</button>`
+          : '');
+    }
+
+    // Escape user content before injecting into HTML — always
+    function esc(s) { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+
+    function render() {
+      document.getElementById('app').innerHTML = `
+        <div class="aeon-layout">
+          ${AEON.sidebar(BLOCK)}
+          <main class="aeon-main">
+            <div class="page-title">
+              <h1>🧩 My Block</h1>
+              <div class="sub">One sentence about what this block does — set expectations immediately.</div>
+            </div>
+
+            <div class="card mb-16">
+              <div class="form-group">
+                <input id="new-title" class="form-input" placeholder="Title...">
+              </div>
+              <div class="form-group">
+                <textarea id="new-content" class="form-textarea" rows="3" placeholder="Content..."></textarea>
+              </div>
+              <button class="btn btn-primary" onclick="create()">Save</button>
+            </div>
+
+            <div id="item-list"></div>
+          </main>
+        </div>
+      `;
+      load();
+    }
+
+    // ── ACTIONS: always try/catch, always toast the outcome ──────────────
+    async function create() {
+      const title = document.getElementById('new-title').value.trim();
+      const content = document.getElementById('new-content').value.trim();
+      if (!content) { AEON.toast('Content is required', 'warn'); return; }
+      try {
+        await AEON.api(`/api/${BLOCK}/items`, { method: 'POST', body: { title, content } });
+        document.getElementById('new-title').value = '';
+        document.getElementById('new-content').value = '';
+        AEON.toast('Saved', 'success');
+        load();
+      } catch (e) { AEON.toast(e.message, 'error'); }
+    }
+
+    async function del(id) {
+      if (!confirm('Delete this item?')) return;   // confirm destructive actions
+      try {
+        await AEON.api(`/api/${BLOCK}/items/${id}`, { method: 'DELETE' });
+        AEON.toast('Deleted', 'success');
+        load();
+      } catch (e) { AEON.toast(e.message, 'error'); }
+    }
+
+    async function runAI(id) {
+      try {
+        AEON.loading(true);   // AI calls take seconds — always show the spinner
+        const { result } = await AEON.api(`/api/${BLOCK}/items/${id}/ai`, { method: 'POST', body: {} });
+        AEON.loading(false);
+        alert(result);        // fine for a template; a real block renders this in the UI
+      } catch (e) { AEON.loading(false); AEON.toast(e.message, 'error'); }
+    }
+
+    async function toMemory(id) {
+      try {
+        await AEON.api(`/api/${BLOCK}/items/${id}/to-memory`, { method: 'POST' });
+        AEON.toast('Pushed to Memory — now searchable in Second Brain', 'success');
+      } catch (e) { AEON.toast(e.message, 'error'); }
+    }
+
+    render();
+  </script>
+</body>
+</html>

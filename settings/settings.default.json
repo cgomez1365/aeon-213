@@ -1,0 +1,81 @@
+{
+  "_comment": "AEON 2.1.3 — Central Nervous System. This file is the single source of truth for all block configuration. Do not edit manually unless you know what you're doing. All changes should go through the Settings block UI.",
+  "_version": "2.1.3",
+  "_initialized": false,
+  "owner": {
+    "name": "",
+    "setupComplete": false,
+    "createdAt": null
+  },
+  "ai": {
+    "provider": "openai",
+    "model": "gpt-4o",
+    "temperature": 0.7,
+    "maxTokens": 2048
+  },
+  "ui": {
+    "theme": "dark",
+    "accentColor": "#7c6aff",
+    "fontSize": "medium",
+    "sidebarCollapsed": false
+  },
+  "blocks": {
+    "settings": {
+      "enabled": true,
+      "order": 0,
+      "locked": true
+    },
+    "dashboard": {
+      "enabled": true,
+      "order": 1
+    },
+    "memory": {
+      "enabled": true,
+      "order": 2
+    },
+    "writer": {
+      "enabled": true,
+      "order": 3
+    },
+    "files": {
+      "enabled": true,
+      "order": 4
+    },
+    "deep-research": {
+      "enabled": true,
+      "order": 5
+    },
+    "activity": {
+      "enabled": true,
+      "order": 6
+    },
+    "second-brain": {
+      "enabled": true,
+      "order": 7
+    }
+  },
+  "memory": {
+    "maxEntries": 500,
+    "autoSummarize": true,
+    "embedOnSave": true
+  },
+  "files": {
+    "maxFileSizeMB": 25,
+    "allowedTypes": [
+      "pdf",
+      "txt",
+      "md",
+      "docx"
+    ],
+    "autoEmbedOnUpload": true,
+    "pushToSecondBrain": true
+  },
+  "secondBrain": {
+    "searchResultLimit": 5,
+    "similarityThreshold": 0.7
+  },
+  "security": {
+    "sessionTimeoutMinutes": 480,
+    "requireSetupBeforeUse": true
+  }
+}

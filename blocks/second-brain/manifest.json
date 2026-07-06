@@ -1,0 +1,10 @@
+{
+  "name": "second-brain",
+  "version": "1.0.0",
+  "description": "Semantic search over all ingested content. Ask anything. Files, Memory, and Research all live here.",
+  "icon": "🌐",
+  "author": "AEON",
+  "permissions": ["read:data/embeddings", "call:ai", "read:settings"],
+  "loadOrder": 7,
+  "notes": "Second Brain is the payoff block. It reads embeddings written by Files and Deep Research. It never writes embeddings itself."
+}

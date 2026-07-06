@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AEON — Writer</title>
+  <link rel="stylesheet" href="/public/css/aeon.css">
+  <style>
+    .writer-root { display: flex; flex-direction: column; height: calc(100vh - 100px); gap: 10px; }
+    .top-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .writer-body { display: grid; grid-template-columns: 220px 1fr 320px; gap: 10px; flex: 1; min-height: 0; }
+    .writer-body.sidebar-closed { grid-template-columns: 220px 1fr; }
+    .drafts-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+    .drafts-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+    .draft-item { padding: 8px 10px; border-radius: var(--radius-sm); cursor: pointer; border: 1px solid transparent; }
+    .draft-item:hover, .draft-item.active { background: var(--surface2); border-color: var(--border2); }
+    .draft-title-txt { font-size: 12px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .draft-date { font-size: 10px; color: var(--text-muted); margin-top: 2px; }
+    .editor-panel { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+    .editor-title-row { display: flex; gap: 8px; align-items: center; }
+    .editor-title { flex: 1; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 7px 12px; color: var(--text); font-size: 14px; font-weight: 600; }
+    .editor-title:focus { outline: none; border-color: var(--accent); }
+    .action-row { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; padding: 7px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+    .action-row label { font-size: 10px; color: var(--text-muted); margin-right: 2px; flex-shrink: 0; }
+    .abt { padding: 4px 9px; font-size: 11px; border-radius: var(--radius-sm); border: 1px solid var(--border2); background: var(--surface2); color: var(--text-dim); cursor: pointer; transition: background 0.12s; white-space: nowrap; }
+    .abt:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .abt.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .abt.warn { border-color: var(--warning,#f59e0b); color: var(--warning,#f59e0b); }
+    .abt.warn:hover { background: var(--warning,#f59e0b); color: #000; }
+    .abt.danger { border-color: var(--error,#ef4444); color: var(--error,#ef4444); }
+    .sep { width: 1px; height: 18px; background: var(--border); flex-shrink: 0; margin: 0 2px; }
+    .editor-area { flex: 1; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; min-height: 0; position: relative; }
+    #editor { width: 100%; height: 100%; background: transparent; border: none; color: var(--text); font-size: 14px; font-family: inherit; resize: none; line-height: 1.85; outline: none; }
+    .word-count { position: absolute; bottom: 8px; right: 12px; font-size: 10px; color: var(--text-muted); pointer-events: none; }
+    .sel-hint { font-size: 10px; color: var(--text-muted); padding: 2px 7px; background: var(--surface2); border-radius: var(--radius-sm); display: none; }
+    .sel-hint.visible { display: inline; }
+    .critique-panel { background: var(--surface2); border: 1px solid var(--border2); border-radius: var(--radius); padding: 14px; font-size: 13px; color: var(--text-dim); line-height: 1.7; white-space: pre-wrap; display: none; max-height: 200px; overflow-y: auto; }
+    .critique-panel.visible { display: block; }
+    .dna-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 20px; font-size: 11px; border: 1px solid var(--border2); background: var(--surface2); color: var(--text-muted); cursor: pointer; }
+    .dna-badge.has-dna { border-color: #22c55e44; background: #22c55e11; color: #22c55e; }
+    .dna-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+    .cowrite-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); display: flex; flex-direction: column; min-height: 0; }
+    .cowrite-header { padding: 10px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+    .cowrite-header span { font-size: 13px; font-weight: 600; color: var(--text); }
+    .cowrite-msgs { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+    .msg { padding: 10px 12px; border-radius: var(--radius-sm); font-size: 13px; line-height: 1.6; }
+    .msg.user { background: var(--surface2); color: var(--text); align-self: flex-end; max-width: 90%; }
+    .msg.ai { background: var(--surface); border: 1px solid var(--border2); color: var(--text-dim); align-self: flex-start; max-width: 95%; }
+    .insert-btn { margin-top: 8px; display: inline-block; padding: 3px 8px; font-size: 11px; border-radius: var(--radius-sm); border: 1px solid var(--accent); color: var(--accent); cursor: pointer; background: transparent; }
+    .insert-btn:hover { background: var(--accent); color: #fff; }
+    .cowrite-input-row { padding: 10px; border-top: 1px solid var(--border); display: flex; gap: 6px; }
+    .cowrite-input { flex: 1; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 7px 10px; color: var(--text); font-size: 13px; font-family: inherit; resize: none; outline: none; min-height: 36px; max-height: 100px; }
+    .cowrite-input:focus { border-color: var(--accent); }
+    .quick-prompts { padding: 0 10px 8px; display: flex; gap: 5px; flex-wrap: wrap; }
+    .qp { padding: 3px 8px; font-size: 11px; border-radius: 20px; border: 1px solid var(--border2); background: transparent; color: var(--text-muted); cursor: pointer; white-space: nowrap; }
+    .qp:hover { border-color: var(--accent); color: var(--accent); }
+    .mode-pill { display: inline-flex; background: var(--surface2); border: 1px solid var(--border); border-radius: 20px; overflow: hidden; }
+    .mode-pill button { padding: 4px 12px; font-size: 11px; background: transparent; border: none; color: var(--text-muted); cursor: pointer; }
+    .mode-pill button.active { background: var(--accent); color: #fff; }
+    .export-wrap { position: relative; display: inline-block; }
+    .export-menu { position: absolute; top: 100%; right: 0; margin-top: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 4px; z-index: 100; display: none; min-width: 150px; }
+    .export-menu.open { display: block; }
+    .export-menu button { display: block; width: 100%; text-align: left; padding: 7px 12px; font-size: 12px; background: transparent; border: none; color: var(--text-dim); cursor: pointer; border-radius: var(--radius-sm); }
+    .export-menu button:hover { background: var(--surface2); color: var(--text); }
+    @media (max-width: 900px) {
+      .writer-body { grid-template-columns: 1fr !important; }
+      .drafts-panel { max-height: 140px; }
+      .cowrite-panel { max-height: 340px; }
+    }
+    @media print {
+      .aeon-sidebar, .top-bar, .drafts-panel, .cowrite-panel,
+      .action-row, .editor-title-row, .word-count,
+      .aeon-topbar, .aeon-hamburger { display: none !important; }
+      .aeon-layout, .aeon-main { display: block !important; padding: 0 !important; margin: 0 !important; }
+      .writer-body { display: block !important; }
+      .editor-area { border: none !important; box-shadow: none !important; padding: 0 !important; height: auto !important; }
+      #editor { font-size: 12pt; line-height: 1.8; height: auto !important; overflow: visible !important; }
+      .writer-root { height: auto !important; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="/public/js/aeon.js"></script>
+  <script>
+    // Polyfill AEON.escape if not provided by aeon.js
+    if (!AEON.escape) AEON.escape = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+    let drafts = [], currentDraftId = null, editorContent = '';
+    let undoHistory = [], redoStack = [], _skipHistory = false;
+    let cowriteHistory = [], sidebarOpen = true;
+    let styleProfile = null, useKnowledge = false;
+    let writeMode = 'write';
+
+    async function init() {
+      render();
+      await Promise.all([loadDrafts(), loadStyle()]);
+      render();
+    }
+
+    async function loadDrafts() {
+      drafts = await AEON.api('/api/writer/drafts').catch(() => []);
+    }
+
+    async function loadStyle() {
+      const r = await AEON.api('/api/writer/style').catch(() => ({}));
+      styleProfile = r.profile || null;
+    }
+
+    function render() {
+      document.getElementById('app').innerHTML = `
+        <div class="aeon-layout">
+          ${AEON.sidebar('writer')}
+          <main class="aeon-main">
+            <div class="writer-root">
+              ${topBar()}
+              <div class="writer-body${sidebarOpen ? '' : ' sidebar-closed'}">
+                ${draftsPanel()}
+                ${editorPanel()}
+                ${sidebarOpen ? cowritePanel() : ''}
+              </div>
+            </div>
+          </main>
+        </div>`;
+      bindEvents();
+      restoreEditor();
+    }
+
+    function topBar() {
+      return `<div class="top-bar">
+        <div class="mode-pill">
+          <button class="${writeMode==='write'?'active':''}" onclick="setMode('write')">Write</button>
+          <button class="${writeMode==='braindump'?'active':''}" onclick="setMode('braindump')">Brain Dump</button>
+        </div>
+        <div class="sep"></div>
+        <div class="${styleProfile?'dna-badge has-dna':'dna-badge'}" onclick="openDNA()">
+          <span class="dna-dot"></span>${styleProfile?'Style DNA active':'No Style DNA'}
+        </div>
+        <label style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text-muted);cursor:pointer;">
+          <input type="checkbox" id="kb-toggle" ${useKnowledge?'checked':''} onchange="useKnowledge=this.checked">
+          Use Knowledge Base
+        </label>
+        <div class="sep"></div>
+        <div class="export-wrap">
+          <button class="abt" onclick="toggleExportMenu()">Export ▾</button>
+          <div class="export-menu" id="export-menu">
+            <button onclick="exportDraft('txt')">📄 Plain Text (.txt)</button>
+            <button onclick="exportDraft('html')">🌐 HTML (.html)</button>
+            <button onclick="exportDraft('docx')">📝 Word (.docx)</button>
+            <button onclick="exportDraft('pdf')">🖨️ Print / PDF</button>
+          </div>
+        </div>
+        <button class="abt" onclick="toggleSidebar()">${sidebarOpen?'▷ Hide Co-Write':'◁ Co-Write'}</button>
+      </div>`;
+    }
+
+    function draftsPanel() {
+      return `<div class="drafts-panel">
+        <div class="drafts-label">Drafts</div>
+        <button class="abt" onclick="newDraft()">+ New</button>
+        ${drafts.map(d=>`
+          <div class="draft-item${d.id===currentDraftId?' active':''}" onclick="loadDraft('${d.id}')">
+            <div class="draft-title-txt">${AEON.escape(d.title)}</div>
+            <div class="draft-date">${new Date(d.updatedAt).toLocaleDateString()}</div>
+          </div>`).join('') || '<div style="font-size:12px;color:var(--text-muted);margin-top:8px;">No drafts yet</div>'}
+      </div>`;
+    }
+
+    function editorPanel() {
+      const d = drafts.find(x=>x.id===currentDraftId);
+      return `<div class="editor-panel">
+        <div class="editor-title-row">
+          <input class="editor-title" id="draft-title" placeholder="Draft title…" value="${AEON.escape(d?d.title:'')}" onchange="titleChanged(this.value)">
+          <button class="abt active" onclick="saveDraft()">Save</button>
+          ${currentDraftId?`<button class="abt" onclick="pushToMemory()">→ Memory</button>`:''}
+          ${currentDraftId?`<button class="abt danger" onclick="deleteDraft()">Delete</button>`:''}
+        </div>
+        ${writeMode==='braindump'?'<div style="font-size:11px;color:var(--text-muted);padding:2px 4px;">Paste raw thoughts — AEON reshapes them into prose matching your voice.</div>':''}
+        <div class="action-row">
+          <label>Edit:</label>
+          <button class="abt" onclick="improve('improve')">Improve</button>
+          <button class="abt" onclick="improve('expand')">Expand</button>
+          <button class="abt" onclick="improve('shorten')">Shorten</button>
+          <button class="abt" onclick="improve('casual')">Casual</button>
+          <button class="abt" onclick="improve('professional')">Professional</button>
+          <button class="abt warn" onclick="improve('critique')">Critique</button>
+          <span class="sep"></span>
+          <label>AI:</label>
+          <button class="abt active" onclick="generate()">✦ Generate</button>
+          <button class="abt" onclick="continueWriting()">Continue ↓</button>
+          <button class="abt" onclick="styleCheck()">Style Check</button>
+          <span class="sep"></span>
+          <button class="abt" id="btn-undo" onclick="undo()" disabled>Undo</button>
+          <button class="abt" id="btn-redo" onclick="redo()" disabled>Redo</button>
+          <span class="sel-hint" id="sel-hint">selection active</span>
+        </div>
+        <div class="editor-area">
+          <textarea id="editor" placeholder="${writeMode==='braindump'?'Paste your brain dump here…':'Start writing, or use Generate / Continue above…'}"></textarea>
+          <div class="word-count" id="word-count">0 words</div>
+        </div>
+        <div class="critique-panel" id="critique-panel"></div>
+      </div>`;
+    }
+
+    function cowritePanel() {
+      return `<div class="cowrite-panel">
+        <div class="cowrite-header">
+          <span>🤝 Co-Write</span>
+          <button class="abt" onclick="clearCowrite()">Clear</button>
+        </div>
+        <div class="cowrite-msgs" id="cowrite-msgs">
+          ${cowriteHistory.length ? cowriteMsgsHtml() : '<div style="font-size:12px;color:var(--text-muted);text-align:center;margin-top:20px;">Ask anything about your draft.<br>I always have it in context.</div>'}
+        </div>
+        <div class="quick-prompts">
+          <button class="qp" onclick="quickPrompt('What can I add next?')">What next?</button>
+          <button class="qp" onclick="quickPrompt('Summarize what I have so far.')">Summarize</button>
+          <button class="qp" onclick="quickPrompt('Does this sound like me?')">Sound like me?</button>
+          <button class="qp" onclick="quickPrompt('Help me write a strong conclusion.')">Conclude</button>
+          <button class="qp" onclick="quickPrompt('What is the weakest part of this draft?')">Weakest part?</button>
+        </div>
+        <div class="cowrite-input-row">
+          <textarea class="cowrite-input" id="cowrite-input" placeholder="Ask anything…" rows="1" onkeydown="cowriteKey(event)"></textarea>
+          <button class="abt active" onclick="sendCowrite()">→</button>
+        </div>
+      </div>`;
+    }
+
+    function cowriteMsgsHtml() {
+      return cowriteHistory.map((m,i) => {
+        if (m.role==='user') return `<div class="msg user">${AEON.escape(m.content)}</div>`;
+        return `<div class="msg ai"><div style="white-space:pre-wrap">${AEON.escape(m.content)}</div>
+          <button class="insert-btn" onclick="insertAt(${i})">Insert at cursor</button></div>`;
+      }).join('');
+    }
+
+    function bindEvents() {
+      const ta = document.getElementById('editor');
+      if (!ta) return;
+      ta.addEventListener('input', e => {
+        editorContent = e.target.value;
+        updateWordCount();
+        pushHist(e.target.value);
+      });
+      ta.addEventListener('mouseup', updateSelHint);
+      ta.addEventListener('keyup', updateSelHint);
+      document.addEventListener('click', e => {
+        if (!e.target.closest('.export-wrap')) {
+          const m = document.getElementById('export-menu');
+          if (m) m.classList.remove('open');
+        }
+      }, { once: true });
+    }
+
+    function restoreEditor() {
+      const ta = document.getElementById('editor');
+      if (!ta) return;
+      _skipHistory = true; ta.value = editorContent; _skipHistory = false;
+      updateWordCount(); updateUndoRedo();
+      const msgs = document.getElementById('cowrite-msgs');
+      if (msgs) msgs.scrollTop = msgs.scrollHeight;
+    }
+
+    function updateWordCount() {
+      const wc = document.getElementById('word-count');
+      if (!wc) return;
+      const n = editorContent.trim().split(/\s+/).filter(Boolean).length;
+      wc.textContent = n + ' word' + (n!==1?'s':'');
+    }
+
+    function updateSelHint() {
+      const ta = document.getElementById('editor');
+      const hint = document.getElementById('sel-hint');
+      if (!ta||!hint) return;
+      hint.classList.toggle('visible', ta.selectionStart!==ta.selectionEnd);
+    }
+
+    function getSel() {
+      const ta = document.getElementById('editor');
+      return ta ? ta.value.slice(ta.selectionStart, ta.selectionEnd) : '';
+    }
+
+    function pushHist(v) {
+      if (_skipHistory) return;
+      undoHistory.push(v); redoStack = [];
+      if (undoHistory.length > 100) undoHistory.shift();
+      updateUndoRedo();
+    }
+
+    function updateUndoRedo() {
+      const u = document.getElementById('btn-undo');
+      const r = document.getElementById('btn-redo');
+      if (u) u.disabled = !undoHistory.length;
+      if (r) r.disabled = !redoStack.length;
+    }
+
+    function undo() {
+      const ta = document.getElementById('editor');
+      if (!ta||!undoHistory.length) return;
+      redoStack.push(ta.value);
+      _skipHistory=true; ta.value=undoHistory.pop(); _skipHistory=false;
+      editorContent=ta.value; updateWordCount(); updateUndoRedo();
+    }
+
+    function redo() {
+      const ta = document.getElementById('editor');
+      if (!ta||!redoStack.length) return;
+      undoHistory.push(ta.value);
+      _skipHistory=true; ta.value=redoStack.pop(); _skipHistory=false;
+      editorContent=ta.value; updateWordCount(); updateUndoRedo();
+    }
+
+    function setVal(v) {
+      const ta = document.getElementById('editor');
+      if (!ta) return;
+      pushHist(ta.value);
+      _skipHistory=true; ta.value=v; _skipHistory=false;
+      editorContent=v; updateWordCount();
+    }
+
+    function insertAtPos(text) {
+      const ta = document.getElementById('editor');
+      if (!ta) return;
+      const s=ta.selectionStart, e=ta.selectionEnd;
+      const before=ta.value.slice(0,s), after=ta.value.slice(e);
+      const gap = before&&!before.endsWith('\n') ? '\n\n' : '';
+      setVal(before+gap+text+'\n\n'+after);
+    }
+
+    function setMode(m) { writeMode=m; render(); }
+    function toggleSidebar() { sidebarOpen=!sidebarOpen; render(); }
+    function toggleExportMenu() {
+      const m=document.getElementById('export-menu');
+      if (m) m.classList.toggle('open');
+    }
+
+    function generate() {
+      const p = window.prompt(writeMode==='braindump'
+        ? 'Paste your brain dump — AEON will reshape it into prose:'
+        : 'What would you like to write?');
+      if (!p) return;
+      runGenerate(p);
+    }
+
+    async function runGenerate(prompt) {
+      AEON.toast('Generating…','info');
+      const r = await AEON.api('/api/writer/generate',{method:'POST',body:{prompt,mode:writeMode,useKnowledge,draft:editorContent}});
+      if (r.error) return AEON.toast(r.error,'error');
+      setVal(r.content);
+      if (r.usedKnowledge) AEON.toast('Used your knowledge base','info');
+      if (r.usedStyle) AEON.toast('Style DNA applied','info');
+    }
+
+    async function continueWriting() {
+      if (!editorContent.trim()) return AEON.toast('Write something first','warn');
+      AEON.toast('Continuing…','info');
+      const r = await AEON.api('/api/writer/generate',{method:'POST',body:{mode:'continue',draft:editorContent,useKnowledge}});
+      if (r.error) return AEON.toast(r.error,'error');
+      setVal(editorContent+'\n\n'+r.content);
+    }
+
+    async function styleCheck() {
+      if (!editorContent.trim()) return AEON.toast('Write something first','warn');
+      AEON.toast('Checking style…','info');
+      const r = await AEON.api('/api/writer/generate',{method:'POST',body:{mode:'stylecheck',draft:editorContent,prompt:editorContent}});
+      if (r.error) return AEON.toast(r.error,'error');
+      const p=document.getElementById('critique-panel');
+      if (p){p.textContent=r.content;p.classList.add('visible');}
+    }
+
+    async function improve(action) {
+      if (!editorContent.trim()) return AEON.toast('Nothing to improve','warn');
+      const sel=getSel();
+      AEON.toast('Working…','info');
+      const r = await AEON.api('/api/writer/improve',{method:'POST',body:{text:editorContent,action,selection:sel||undefined}});
+      if (r.error) return AEON.toast(r.error,'error');
+      if (action==='critique') {
+        const p=document.getElementById('critique-panel');
+        if (p){p.textContent=r.content;p.classList.add('visible');} return;
+      }
+      const p=document.getElementById('critique-panel');
+      if (p) p.classList.remove('visible');
+      setVal(r.content);
+    }
+
+    function openDNA() {
+      if (!styleProfile) {
+        if (confirm('No Writing DNA yet.\n\nAnalyze your files and memories to build your style fingerprint?')) analyzeStyle();
+      } else {
+        const info = `Writing DNA\n\n${styleProfile.summary}\n\nTraits: ${styleProfile.traits.join(', ')}\nFormality: ${styleProfile.formality}\nTone: ${(styleProfile.toneKeywords||[]).join(', ')}\n\nFrom ${styleProfile.sampleCount} samples — ${new Date(styleProfile.analyzedAt).toLocaleDateString()}\n\nRe-analyze?`;
+        if (confirm(info)) analyzeStyle();
+      }
+    }
+
+    async function analyzeStyle() {
+      AEON.toast('Analyzing your writing…','info');
+      const r = await AEON.api('/api/writer/style/analyze',{method:'POST'});
+      if (r.error) return AEON.toast(r.error,'error');
+      styleProfile=r.profile;
+      AEON.toast(`Style DNA built from ${r.sampleCount} samples`,'success');
+      render();
+    }
+
+    function quickPrompt(p) {
+      const input=document.getElementById('cowrite-input');
+      if (input) input.value=p;
+      sendCowrite();
+    }
+
+    function cowriteKey(e) { if (e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendCowrite();} }
+
+    async function sendCowrite() {
+      const input=document.getElementById('cowrite-input');
+      if (!input) return;
+      const prompt=input.value.trim();
+      if (!prompt) return;
+      input.value='';
+      cowriteHistory.push({role:'user',content:prompt});
+      refreshCowriteMsgs();
+      const apiHistory=[];
+      for (let i=0;i<cowriteHistory.length-1;i+=2) {
+        const u=cowriteHistory[i],a=cowriteHistory[i+1];
+        if (u&&a) apiHistory.push({q:u.content,a:a.content});
+      }
+      const r = await AEON.api('/api/writer/cowrite',{method:'POST',body:{prompt,draft:editorContent,history:apiHistory}});
+      cowriteHistory.push({role:'ai',content:r.error?'Error: '+r.error:r.response});
+      refreshCowriteMsgs();
+    }
+
+    function refreshCowriteMsgs() {
+      const c=document.getElementById('cowrite-msgs');
+      if (!c) return;
+      c.innerHTML=cowriteHistory.length?cowriteMsgsHtml():'<div style="font-size:12px;color:var(--text-muted);text-align:center;margin-top:20px;">Ask anything about your draft.<br>I always have it in context.</div>';
+      c.scrollTop=c.scrollHeight;
+    }
+
+    function insertAt(idx) {
+      const m=cowriteHistory[idx];
+      if (!m) return;
+      insertAtPos(m.content);
+      AEON.toast('Inserted','success');
+    }
+
+    function clearCowrite(){cowriteHistory=[];refreshCowriteMsgs();}
+
+    function newDraft(){currentDraftId=null;editorContent='';undoHistory=[];redoStack=[];render();}
+
+    function loadDraft(id){
+      const d=drafts.find(x=>x.id===id);
+      if (!d) return;
+      currentDraftId=id;editorContent=d.content||'';undoHistory=[];redoStack=[];render();
+    }
+
+    function titleChanged(v){
+      if (currentDraftId){const d=drafts.find(x=>x.id===currentDraftId);if(d)d.title=v;}
+    }
+
+    async function saveDraft(){
+      const ta=document.getElementById('editor');
+      const titleEl=document.getElementById('draft-title');
+      const content=ta?ta.value:editorContent;
+      const title=titleEl?titleEl.value||'Untitled Draft':'Untitled Draft';
+      if (!content.trim()) return AEON.toast('Nothing to save','warn');
+      if (currentDraftId){
+        await AEON.api(`/api/writer/drafts/${currentDraftId}`,{method:'PUT',body:{title,content}});
+        AEON.toast('Saved','success');
+      } else {
+        const d=await AEON.api('/api/writer/drafts',{method:'POST',body:{title,content}});
+        if (d.id){currentDraftId=d.id;drafts.unshift(d);}
+        AEON.toast('Draft saved','success');
+      }
+      await loadDrafts();render();
+    }
+
+    async function deleteDraft(){
+      if (!currentDraftId||!confirm('Delete this draft?')) return;
+      await AEON.api(`/api/writer/drafts/${currentDraftId}`,{method:'DELETE'});
+      currentDraftId=null;editorContent='';
+      await loadDrafts();render();
+    }
+
+    async function pushToMemory(){
+      if (!currentDraftId) return AEON.toast('Save first','warn');
+      const r=await AEON.api(`/api/writer/drafts/${currentDraftId}/to-memory`,{method:'POST'});
+      if (r.error) return AEON.toast(r.error,'error');
+      AEON.toast('Pushed to Memory + indexed in Second Brain','success');
+    }
+
+    async function exportDraft(format){
+      const menu=document.getElementById('export-menu');
+      if (menu) menu.classList.remove('open');
+      const ta=document.getElementById('editor');
+      const titleEl=document.getElementById('draft-title');
+      const content=ta?ta.value:editorContent;
+      const title=titleEl?titleEl.value||'Draft':'Draft';
+      if (!content.trim()) return AEON.toast('Nothing to export','warn');
+      if (format==='pdf'){window.print();return;}
+      try {
+        const res=await fetch(`/api/writer/export/${format}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,content})});
+        if (!res.ok){const e=await res.json();return AEON.toast(e.error,'error');}
+        const blob=await res.blob();
+        const url=URL.createObjectURL(blob);
+        const a=document.createElement('a');
+        const ext=format==='docx'?'docx':format==='html'?'html':'txt';
+        a.href=url;a.download=`${title.replace(/[^a-zA-Z0-9\s\-_]/g,'').trim()}.${ext}`;
+        a.click();URL.revokeObjectURL(url);
+        AEON.toast(`Exported as .${ext}`,'success');
+      } catch(e){AEON.toast(e.message,'error');}
+    }
+
+    init();
+  </script>
+</body>
+</html>

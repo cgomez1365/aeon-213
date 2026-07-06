@@ -1,0 +1,10 @@
+{
+  "name": "files",
+  "version": "1.0.0",
+  "description": "Upload and parse documents. PDF, txt, md supported. Auto-embeds on upload and pushes to Second Brain.",
+  "icon": "📁",
+  "author": "AEON",
+  "permissions": ["upload:files", "write:data/files", "write:data/embeddings", "call:ai", "write:second-brain"],
+  "loadOrder": 4,
+  "notes": "The Files → Second Brain pipeline is the core user flow. Upload a doc here, ask questions in Second Brain."
+}

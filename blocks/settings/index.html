@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AEON — Settings</title>
+  <link rel="stylesheet" href="/public/css/aeon.css">
+  <style>
+    .provider-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+    .provider-card {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 14px 16px;
+      display: flex; align-items: center; gap: 12px; cursor: pointer;
+      transition: border-color 0.15s;
+    }
+    .provider-card:hover { border-color: var(--border2); }
+    .provider-card.is-active { border-color: var(--accent); background: rgba(124,106,255,0.08); }
+    .provider-card.is-missing { border-color: var(--error); background: rgba(244,67,54,0.06); }
+    .provider-info { flex: 1; min-width: 0; }
+    .provider-name { font-size: 13px; font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 6px; }
+    .provider-models { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .active-badge { font-size: 9px; letter-spacing: 1px; text-transform: uppercase; padding: 2px 6px; border-radius: 3px; background: var(--accent); color: #fff; }
+    .setting-row { display: flex; align-items: center; justify-content: space-between; padding: 11px 0; border-bottom: 1px solid var(--border); }
+    .setting-row:last-child { border-bottom: none; }
+    .setting-label { font-size: 13px; color: var(--text-dim); flex-shrink: 0; width: 180px; }
+    .setting-value { font-size: 13px; color: var(--accent); font-family: var(--mono); }
+    .env-input { background: var(--surface2); border: 1px solid var(--border2); border-radius: var(--radius-sm); color: var(--text); padding: 6px 10px; font-size: 13px; font-family: var(--mono); width: 320px; }
+    .env-input:focus { outline: none; border-color: var(--accent); }
+    .env-input.is-secret { letter-spacing: 2px; }
+    .warning-banner { background: rgba(244,67,54,0.08); border: 1px solid var(--error); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 16px; font-size: 13px; color: var(--text-dim); }
+    .warning-banner strong { color: var(--error); }
+    .save-bar { position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--border2); padding: 12px 32px; display: flex; align-items: center; gap: 12px; margin: 0 -32px; }
+    .changed-indicator { font-size: 12px; color: var(--warn); }
+    .section-note { font-size: 12px; color: var(--text-muted); margin-bottom: 12px; line-height: 1.6; }
+    .key-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+    .key-row:last-child { border-bottom: none; }
+    .key-label { font-size: 12px; color: var(--text-muted); font-family: var(--mono); width: 200px; flex-shrink: 0; }
+    .reveal-btn { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 12px; padding: 0 6px; }
+    .reveal-btn:hover { color: var(--text); }
+  </style>
+</head>
+<body>
+<div id="app"></div>
+<script src="/public/js/aeon.js"></script>
+<script>
+// All pending .env changes accumulate here before Save is clicked
+const pending = {};
+let settings = {};
+let envData = {};
+
+// Default model shown per provider — matches DEFAULTS in services/ai.js
+const PROVIDERS = [
+  { id: 'openai',    label: 'OpenAI',     icon: '🟢', default: 'gpt-4o',                   models: 'gpt-4o · gpt-4o-mini · gpt-4-turbo',             keyVar: 'OPENAI_API_KEY' },
+  { id: 'anthropic', label: 'Anthropic',  icon: '🟠', default: 'claude-sonnet-5',           models: 'claude-sonnet-5 · claude-opus-4-8 · haiku',      keyVar: 'ANTHROPIC_API_KEY' },
+  { id: 'groq',      label: 'Groq',       icon: '⚡', default: 'llama-3.3-70b-versatile',  models: 'llama-3.3-70b-versatile · llama-3.1-8b-instant', keyVar: 'GROQ_API_KEY' },
+  { id: 'grok',      label: 'Grok (xAI)', icon: '𝕏',  default: 'grok-2',                   models: 'grok-2 · grok-2-mini · grok-beta',               keyVar: 'GROK_API_KEY' },
+  { id: 'gemini',    label: 'Gemini',     icon: '💎', default: 'gemini-1.5-flash',          models: 'gemini-1.5-flash · gemini-1.5-pro · gemini-2.0', keyVar: 'GEMINI_API_KEY' },
+  { id: 'ollama',    label: 'Ollama',     icon: '🦙', default: 'llama3.2',                  models: 'llama3.2 · mistral · phi3 · gemma2 (local)',     keyVar: null },
+  { id: 'other',     label: 'Other',      icon: '🔌', default: '',                          models: 'any OpenAI-compatible endpoint',                  keyVar: 'OTHER_BASE_URL' }
+];
+
+// ── AUTH ───────────────────────────────────────────────────────────────────────
+let authStatus = { enabled: false, hasPassword: false, authenticated: true };
+
+async function checkAuth() {
+  try { authStatus = await AEON.api('/api/settings/auth-status'); } catch {}
+  if (authStatus.enabled && !authStatus.authenticated) {
+    showLoginOverlay();
+    return false;
+  }
+  return true;
+}
+
+function showLoginOverlay() {
+  const locked = new URLSearchParams(location.search).has('locked');
+  document.getElementById('app').innerHTML = `
+    <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);">
+      <div class="card" style="width:360px;padding:32px;">
+        <div style="text-align:center;margin-bottom:24px;">
+          <div style="font-size:36px;margin-bottom:8px;">🔒</div>
+          <h2 style="margin:0;font-size:18px;">AEON is locked</h2>
+          <p style="margin:8px 0 0;font-size:13px;color:var(--text-dim);">Enter your password to continue.</p>
+        </div>
+        ${locked ? `<div style="background:rgba(244,67,54,.08);border:1px solid var(--error);border-radius:var(--radius);padding:10px 14px;font-size:12px;color:var(--error);margin-bottom:16px;">Session expired or access denied.</div>` : ''}
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <input id="login-pw" type="password" class="form-input" placeholder="Password"
+            onkeydown="if(event.key==='Enter')doLogin()" autofocus>
+          <div id="login-err" style="font-size:12px;color:var(--error);display:none;"></div>
+          <button class="btn btn-primary" style="width:100%;" onclick="doLogin()">Unlock AEON</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+async function doLogin() {
+  const pw = document.getElementById('login-pw').value;
+  const errEl = document.getElementById('login-err');
+  errEl.style.display = 'none';
+  try {
+    await AEON.api('/api/settings/login', { method: 'POST', body: { password: pw } });
+    authStatus.authenticated = true;
+    history.replaceState({}, '', '/blocks/settings');
+    await loadSettings();
+  } catch (e) {
+    errEl.textContent = e.message;
+    errEl.style.display = 'block';
+  }
+}
+
+async function doLogout() {
+  await AEON.api('/api/settings/logout', { method: 'POST' });
+  authStatus.authenticated = false;
+  showLoginOverlay();
+}
+
+async function setPassword() {
+  const pw = document.getElementById('new-pw').value.trim();
+  const confirm = document.getElementById('confirm-pw').value.trim();
+  if (pw && pw !== confirm) return AEON.toast('Passwords do not match.', 'error');
+  try {
+    const r = await AEON.api('/api/settings/set-password', { method: 'POST', body: { password: pw } });
+    authStatus = await AEON.api('/api/settings/auth-status');
+    AEON.toast(r.message, 'success');
+    document.getElementById('new-pw').value = '';
+    document.getElementById('confirm-pw').value = '';
+    render();
+  } catch (e) { AEON.toast(e.message, 'error'); }
+}
+
+// ── LOAD ──────────────────────────────────────────────────────────────────────
+async function loadSettings() {
+  [settings, envData] = await Promise.all([
+    AEON.api('/api/settings'),
+    AEON.api('/api/settings/env')
+  ]);
+  render();
+}
+
+async function init() {
+  try {
+    const authed = await checkAuth();
+    if (!authed) return;
+    [settings, envData] = await Promise.all([
+      AEON.api('/api/settings'),
+      AEON.api('/api/settings/env')
+    ]);
+    render();
+  } catch (e) {
+    document.getElementById('app').innerHTML =
+      `<div class="alert alert-error" style="margin:40px;">${e.message}</div>`;
+  }
+}
+
+// ── FIELD CHANGE TRACKING ─────────────────────────────────────────────────────
+function markChanged(key, value) {
+  pending[key] = value;
+  const bar = document.getElementById('save-bar');
+  if (bar) {
+    bar.style.display = 'flex';
+    document.getElementById('pending-count').textContent =
+      `${Object.keys(pending).length} unsaved change${Object.keys(pending).length !== 1 ? 's' : ''}`;
+  }
+}
+
+function envVal(key) {
+  return envData.values?.[key] ?? '';
+}
+
+function hasVal(key) {
+  return envData.hasValue?.[key] || false;
+}
+
+// ── SET ACTIVE PROVIDER (writes AI_PROVIDER to pending) ──────────────────────
+function selectProvider(id) {
+  markChanged('AI_PROVIDER', id);
+  // Auto-fill model with the provider's default
+  const p = PROVIDERS.find(p => p.id === id);
+  if (p && p.default) {
+    const modelInput = document.getElementById('model-input');
+    if (modelInput) { modelInput.value = p.default; markChanged('AI_MODEL', p.default); }
+  }
+  renderProviderCards(id);
+}
+
+function renderProviderCards(activeId) {
+  const container = document.getElementById('provider-grid');
+  if (!container) return;
+  container.innerHTML = PROVIDERS.map(p => {
+    const isActive  = p.id === activeId;
+    const keySet    = p.keyVar ? hasVal(p.keyVar) : true;
+    const isMissing = isActive && !keySet;
+    return `
+      <div class="provider-card ${isActive ? 'is-active' : ''} ${isMissing ? 'is-missing' : ''}"
+           onclick="selectProvider('${p.id}')">
+        <span style="font-size:20px">${p.icon}</span>
+        <div class="provider-info">
+          <div class="provider-name">
+            ${p.label}
+            ${isActive ? '<span class="active-badge">active</span>' : ''}
+          </div>
+          <div class="provider-models">${p.models}</div>
+        </div>
+        <span class="dot ${p.keyVar === null ? 'dot-on' : keySet ? 'dot-on' : 'dot-off'}"></span>
+      </div>
+    `;
+  }).join('');
+}
+
+// ── TOGGLE SECRET VISIBILITY ──────────────────────────────────────────────────
+function toggleSecret(inputId, btnId) {
+  const inp = document.getElementById(inputId);
+  const btn = document.getElementById(btnId);
+  if (inp.type === 'password') { inp.type = 'text'; btn.textContent = '🙈'; }
+  else { inp.type = 'password'; btn.textContent = '👁'; }
+}
+
+// ── SAVE ALL PENDING CHANGES ──────────────────────────────────────────────────
+async function saveAll() {
+  if (Object.keys(pending).length === 0) {
+    AEON.toast('Nothing to save', 'info');
+    return;
+  }
+  try {
+    AEON.loading(true);
+    const result = await AEON.api('/api/settings/env', { method: 'POST', body: pending });
+    AEON.loading(false);
+
+    if (result.success) {
+      AEON.toast(`Saved: ${result.written.join(', ')}`, 'success');
+      Object.keys(pending).forEach(k => delete pending[k]);
+      document.getElementById('save-bar').style.display = 'none';
+      // Reload to reflect new env state
+      await init();
+    }
+  } catch (e) {
+    AEON.loading(false);
+    AEON.toast('Save failed: ' + e.message, 'error');
+  }
+}
+
+// ── SCAN EMBEDDING PROVIDERS ──────────────────────────────────────────────────
+const EMBED_MODELS = {
+  openai: ['text-embedding-3-large', 'text-embedding-3-small', 'text-embedding-ada-002'],
+  gemini: ['text-embedding-004', 'embedding-001'],
+  ollama: ['nomic-embed-text', 'mxbai-embed-large', 'all-minilm']
+};
+
+function onEmbedProviderChange(provider) {
+  markChanged('EMBED_PROVIDER', provider);
+  populateEmbedModelDropdown(provider, EMBED_MODELS[provider] || []);
+}
+
+function populateEmbedModelDropdown(provider, models, currentModel) {
+  const sel = document.getElementById('embed-model-select');
+  if (!sel) return;
+  const cur = currentModel || envVal('EMBED_MODEL') || '';
+  if (models.length === 0) {
+    sel.innerHTML = `<option value="${cur}">${cur || 'No models found'}</option>`;
+  } else {
+    sel.innerHTML = models.map(m =>
+      `<option value="${m}" ${m === cur ? 'selected' : ''}>${m}</option>`
+    ).join('');
+    // Auto-select first if current isn't in list
+    if (!models.includes(cur)) {
+      sel.value = models[0];
+      markChanged('EMBED_MODEL', models[0]);
+    }
+  }
+}
+
+// Stores last scan result so onclick handlers can reference by index, not inline JSON
+let _lastEmbedScan = null;
+
+async function scanEmbeddings() {
+  const btn   = document.getElementById('embed-scan-btn');
+  const panel = document.getElementById('embed-scan-result');
+  btn.textContent = '⟳ Scanning…';
+  btn.disabled = true;
+  panel.style.display = 'none';
+
+  try {
+    const data = await AEON.api('/api/settings/scan-embeddings');
+    _lastEmbedScan = data;
+    const { providers, recommended } = data;
+
+    const rows = providers.map((p, i) => {
+      const icon  = p.status === 'available' ? '✓' : '○';
+      const color = p.status === 'available' ? 'var(--success)' : 'var(--text-muted)';
+      const detail = p.status === 'available'
+        ? `${p.models.length} model${p.models.length !== 1 ? 's' : ''} found`
+        : p.status === 'no-key'      ? 'No key configured'
+        : p.status === 'not-running' ? 'Not running'
+        : p.error || 'Unavailable';
+      const useBtn = p.status === 'available' && p.models.length > 0
+        ? `<button class="btn btn-ghost" style="font-size:11px;padding:2px 8px;" onclick="applyEmbedScan(${i})">Use this</button>`
+        : '';
+      return `
+        <div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);">
+          <span style="color:${color};font-size:13px;width:14px;">${icon}</span>
+          <span style="font-size:13px;color:var(--text);width:140px;">${p.label}</span>
+          <span style="font-size:12px;color:var(--text-muted);flex:1;">${detail}</span>
+          ${useBtn}
+        </div>`;
+    }).join('');
+
+    const recHtml = recommended
+      ? `<div style="background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3);border-radius:var(--radius-sm);padding:10px 14px;margin-bottom:10px;font-size:12px;color:#34d399;">
+           <strong>Recommended:</strong> ${recommended.provider} · ${recommended.model}
+           <button class="btn btn-ghost" style="font-size:11px;padding:2px 8px;margin-left:10px;" onclick="applyEmbedRecommended()">Apply</button>
+         </div>`
+      : `<div class="alert alert-warn" style="font-size:12px;margin-bottom:10px;">No embedding providers found. Add an API key and scan again.</div>`;
+
+    panel.innerHTML = recHtml + `<div style="padding:4px 0;">${rows}</div>`;
+    panel.style.display = 'block';
+  } catch (e) {
+    panel.innerHTML = `<div class="alert alert-error" style="font-size:12px;">${e.message}</div>`;
+    panel.style.display = 'block';
+  } finally {
+    btn.textContent = '⟳ Scan available';
+    btn.disabled = false;
+  }
+}
+
+function applyEmbedScan(providerIndex) {
+  if (!_lastEmbedScan) return;
+  const p = _lastEmbedScan.providers[providerIndex];
+  if (!p) return;
+  _doApplyEmbed(p.provider, p.models, p.models[0]);
+}
+
+function applyEmbedRecommended() {
+  if (!_lastEmbedScan?.recommended) return;
+  const r = _lastEmbedScan.recommended;
+  const p = _lastEmbedScan.providers.find(x => x.provider === r.provider);
+  _doApplyEmbed(r.provider, p?.models || [r.model], r.model);
+}
+
+function _doApplyEmbed(provider, models, preferredModel) {
+  const provSel = document.getElementById('embed-provider-select');
+  if (provSel) provSel.value = provider;
+  markChanged('EMBED_PROVIDER', provider);
+  const model = preferredModel || models[0] || '';
+  populateEmbedModelDropdown(provider, models, model);
+  markChanged('EMBED_MODEL', model);
+  AEON.toast(`Set to ${provider} · ${model} — click Save to apply`, 'success');
+}
+
+// ── SCAN AVAILABLE MODELS ─────────────────────────────────────────────────────
+async function scanModels() {
+  const provider = pending['AI_PROVIDER'] || settings._aiProvider || 'openai';
+  const btn = document.getElementById('scan-btn');
+  const resultEl = document.getElementById('scan-result');
+  const errorEl  = document.getElementById('scan-error');
+  const select   = document.getElementById('scan-select');
+
+  btn.textContent = '⟳ Scanning...';
+  btn.disabled = true;
+  resultEl.style.display = 'none';
+  errorEl.style.display  = 'none';
+
+  try {
+    const data = await AEON.api(`/api/settings/scan-models?provider=${provider}`);
+    if (!data.models || data.models.length === 0) {
+      errorEl.textContent = 'No models returned. Is the key correct?';
+      errorEl.style.display = 'block';
+    } else {
+      const current = document.getElementById('model-input').value;
+      select.innerHTML = data.models.map(m =>
+        `<option value="${m}" ${m === current ? 'selected' : ''}>${m}</option>`
+      ).join('');
+      resultEl.style.display = 'block';
+      AEON.toast(`Found ${data.count} models for ${provider}`, 'success');
+    }
+  } catch (e) {
+    errorEl.textContent = e.message;
+    errorEl.style.display = 'block';
+  } finally {
+    btn.textContent = '⟳ Scan models';
+    btn.disabled = false;
+  }
+}
+
+function applyScannedModel(model) {
+  const input = document.getElementById('model-input');
+  if (input) { input.value = model; markChanged('AI_MODEL', model); }
+}
+
+// ── SAVE OWNER NAME ────────────────────────────────────────────────────────────
+async function saveName() {
+  const name = document.getElementById('owner-name-input').value.trim();
+  if (!name) { AEON.toast('Enter a name first', 'warn'); return; }
+  // Write to both settings.json (via /setup) and .env
+  await AEON.api('/api/settings/setup', { method: 'POST', body: { name } });
+  await AEON.api('/api/settings/env', { method: 'POST', body: { AEON_OWNER_NAME: name } });
+  AEON.toast('Name saved', 'success');
+  await init();
+}
+
+// ── RENDER ────────────────────────────────────────────────────────────────────
+function render() {
+  const s = settings;
+  const activeProvider = s._aiProvider || 'openai';
+  const ready = s._activeProviderReady;
+
+  document.getElementById('app').innerHTML = `
+    <div class="aeon-layout">
+      ${AEON.sidebar('settings')}
+      <main class="aeon-main" style="padding-bottom:80px;">
+
+        <div class="page-title flex-between">
+          <div>
+            <h1>⚙️ Settings</h1>
+            <div class="sub">All changes write directly to your .env file — no manual editing needed.</div>
+          </div>
+          ${authStatus.enabled && authStatus.authenticated ? `
+            <button class="btn btn-ghost" style="font-size:12px;" onclick="doLogout()">🔒 Lock AEON</button>
+          ` : ''}
+        </div>
+
+        ${!ready ? `
+          <div class="warning-banner">
+            <strong>⚠ Active provider "${activeProvider}" has no key configured.</strong><br>
+            Set the key in the <strong>API Keys</strong> section below and click Save.
+          </div>
+        ` : ''}
+
+        <!-- IDENTITY -->
+        <div class="card">
+          <div class="card-header"><h3>Identity</h3></div>
+          <div class="key-row">
+            <span class="key-label">Your Name</span>
+            <input id="owner-name-input" class="env-input" value="${s._ownerName || s.owner?.name || ''}" placeholder="e.g. Alex">
+            <button class="btn btn-ghost" style="padding:4px 12px;font-size:12px;" onclick="saveName()">Save</button>
+          </div>
+          <div class="key-row">
+            <span class="key-label">AEON Name</span>
+            <input class="env-input" placeholder="AEON" value="${envVal('AEON_NAME')}"
+              oninput="markChanged('AEON_NAME', this.value)">
+          </div>
+          <div class="key-row">
+            <span class="key-label">Version</span>
+            <span class="setting-value">${s._version || '2.1.3'}</span>
+          </div>
+        </div>
+
+        <!-- SECURITY -->
+        <div class="card">
+          <div class="card-header">
+            <h3>Security</h3>
+            <span style="font-size:11px;color:${authStatus.enabled ? '#22c55e' : 'var(--text-muted)'};">
+              ${authStatus.enabled ? '🔒 Password protected' : '🔓 Open access'}
+            </span>
+          </div>
+          <p class="section-note">Set a password to lock AEON behind a login screen. Anyone who opens the URL must enter it first. Leave blank to remove the password and allow open access.</p>
+          <div class="key-row">
+            <span class="key-label">New password</span>
+            <input id="new-pw" type="password" class="env-input" placeholder="${authStatus.enabled ? 'Enter new password to change' : 'Set a password to enable lock'}">
+          </div>
+          <div class="key-row">
+            <span class="key-label">Confirm password</span>
+            <input id="confirm-pw" type="password" class="env-input" placeholder="Repeat password">
+          </div>
+          <div style="padding:10px 0;display:flex;gap:10px;align-items:center;">
+            <button class="btn btn-primary" style="font-size:12px;" onclick="setPassword()">
+              ${authStatus.enabled ? 'Change password' : 'Enable lock'}
+            </button>
+            ${authStatus.enabled ? `
+              <button class="btn btn-ghost" style="font-size:12px;color:var(--error);"
+                onclick="if(confirm('Remove password? AEON will be open to anyone with the URL.'))document.getElementById('new-pw').value='',document.getElementById('confirm-pw').value='',setPassword()">
+                Remove password
+              </button>
+            ` : ''}
+          </div>
+        </div>
+
+        <!-- ACTIVE PROVIDER -->
+        <div class="card">
+          <div class="card-header"><h3>AI Provider</h3></div>
+          <div class="section-note">Click a provider to set it as active. Changes take effect after Save.</div>
+          <div id="provider-grid" class="provider-grid"></div>
+          <div class="key-row" style="padding-top:12px;align-items:flex-start;flex-direction:column;gap:8px;">
+            <div style="display:flex;align-items:center;gap:8px;width:100%;">
+              <span class="key-label">Model</span>
+              <input class="env-input" id="model-input" value="${envVal('AI_MODEL') || s._aiModel}"
+                placeholder="e.g. gpt-4o" style="flex:1;"
+                oninput="markChanged('AI_MODEL', this.value)">
+              <button class="btn btn-ghost" id="scan-btn" style="padding:4px 12px;font-size:12px;white-space:nowrap;"
+                onclick="scanModels()">⟳ Scan models</button>
+            </div>
+            <div id="scan-result" style="display:none;width:100%;padding-left:200px;">
+              <select id="scan-select" class="env-input" style="width:100%;"
+                onchange="applyScannedModel(this.value)">
+              </select>
+              <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">
+                Select a model above to apply it, or type directly in the Model field.
+              </div>
+            </div>
+            <div id="scan-error" style="display:none;padding-left:200px;font-size:12px;color:var(--error);"></div>
+          </div>
+        </div>
+
+        <!-- API KEYS -->
+        <div class="card">
+          <div class="card-header"><h3>API Keys</h3></div>
+          <div class="section-note">
+            Keys are stored in your local .env file and never leave your machine.
+            Masked values (***) mean a key is already set — type a new value to replace it.
+          </div>
+
+          ${[
+            { key: 'OPENAI_API_KEY',    label: 'OpenAI',      placeholder: 'sk-...' },
+            { key: 'ANTHROPIC_API_KEY', label: 'Anthropic',   placeholder: 'sk-ant-...' },
+            { key: 'GROQ_API_KEY',      label: 'Groq',        placeholder: 'gsk_...' },
+            { key: 'GROK_API_KEY',      label: 'Grok (xAI)',  placeholder: 'xai-...' },
+            { key: 'GEMINI_API_KEY',    label: 'Gemini',      placeholder: 'AIza...' },
+            { key: 'OTHER_API_KEY',     label: 'Other Key',   placeholder: 'your-key' },
+          ].map(({ key, label, placeholder }) => `
+            <div class="key-row">
+              <span class="key-label">${label}</span>
+              <span class="dot ${hasVal(key) ? 'dot-on' : 'dot-off'}" style="flex-shrink:0;"></span>
+              <input id="inp-${key}" type="password" class="env-input is-secret"
+                placeholder="${hasVal(key) ? '••••••••' : placeholder}"
+                oninput="markChanged('${key}', this.value)">
+              <button class="reveal-btn" id="btn-${key}" onclick="toggleSecret('inp-${key}','btn-${key}')">👁</button>
+            </div>
+          `).join('')}
+        </div>
+
+        <!-- ENDPOINTS -->
+        <div class="card">
+          <div class="card-header"><h3>Endpoints</h3></div>
+
+          <div class="key-row">
+            <span class="key-label">Ollama URL</span>
+            <input class="env-input" value="${envVal('OLLAMA_BASE_URL') || 'http://localhost:11434'}"
+              placeholder="http://localhost:11434"
+              oninput="markChanged('OLLAMA_BASE_URL', this.value)">
+          </div>
+          <div class="key-row">
+            <span class="key-label">Other Base URL</span>
+            <input class="env-input" value="${envVal('OTHER_BASE_URL')}"
+              placeholder="http://localhost:1234/v1"
+              oninput="markChanged('OTHER_BASE_URL', this.value)">
+          </div>
+        </div>
+
+        <!-- EMBEDDINGS -->
+        <div class="card">
+          <div class="card-header">
+            <h3>Embeddings (Second Brain)</h3>
+            <button class="btn btn-ghost" id="embed-scan-btn" style="font-size:12px;padding:4px 12px;" onclick="scanEmbeddings()">⟳ Scan available</button>
+          </div>
+          <div class="section-note">
+            Embeddings convert your files and memories into searchable vectors for Second Brain.
+            Click <strong>Scan available</strong> — AEON checks every provider you have a key for and recommends the best one.
+          </div>
+
+          <!-- Scan result panel -->
+          <div id="embed-scan-result" style="display:none;margin-bottom:12px;"></div>
+
+          <div class="key-row">
+            <span class="key-label">Embed Provider</span>
+            <select class="env-input" id="embed-provider-select" style="width:260px;"
+              onchange="onEmbedProviderChange(this.value)">
+              <option value="gemini" ${(envVal('EMBED_PROVIDER')||'') === 'gemini' ? 'selected' : ''}>Gemini</option>
+              <option value="openai" ${(envVal('EMBED_PROVIDER')||'') === 'openai' ? 'selected' : ''}>OpenAI</option>
+              <option value="ollama" ${(envVal('EMBED_PROVIDER')||'') === 'ollama' ? 'selected' : ''}>Ollama (local)</option>
+            </select>
+          </div>
+          <div class="key-row">
+            <span class="key-label">Embed Model</span>
+            <select class="env-input" id="embed-model-select" style="width:260px;"
+              onchange="markChanged('EMBED_MODEL', this.value)">
+              <option value="${envVal('EMBED_MODEL') || ''}">${envVal('EMBED_MODEL') || 'Select provider first'}</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- WEB SEARCH -->
+        <div class="card">
+          <div class="card-header"><h3>Web Search (Deep Research)</h3></div>
+          <div class="section-note">
+            Deep Research uses <strong>Wikipedia by default — no key or account needed.</strong>
+            For current news and broader web results, upgrade to a paid provider below.
+            All paid providers have a free tier. Serper is recommended (Google results, 30-second signup).
+          </div>
+          <div class="key-row">
+            <span class="key-label">Search Provider</span>
+            <select class="env-input" style="width:220px;"
+              onchange="markChanged('SEARCH_PROVIDER', this.value)">
+              <option value="wikipedia" ${(envVal('SEARCH_PROVIDER')||'wikipedia')==='wikipedia' ? 'selected':''}>Wikipedia — free, no key needed (default)</option>
+              <option value="duckduckgo" ${envVal('SEARCH_PROVIDER')==='duckduckgo' ? 'selected':''}>DuckDuckGo — free, no key, real web results</option>
+              <option value="serper"    ${envVal('SEARCH_PROVIDER')==='serper'    ? 'selected':''}>Serper (Google) — broader web results</option>
+              <option value="brave"     ${envVal('SEARCH_PROVIDER')==='brave'     ? 'selected':''}>Brave Search</option>
+              <option value="tavily"    ${envVal('SEARCH_PROVIDER')==='tavily'    ? 'selected':''}>Tavily (AI-native)</option>
+              <option value="none"      ${envVal('SEARCH_PROVIDER')==='none'      ? 'selected':''}>None (AI only, no links)</option>
+            </select>
+          </div>
+          ${[
+            { key: 'SERPER_API_KEY', label: 'Serper API Key',   placeholder: 'Get free key at serper.dev',   url: 'https://serper.dev' },
+            { key: 'BRAVE_API_KEY',  label: 'Brave API Key',    placeholder: 'Get free key at brave.com/search/api', url: 'https://brave.com/search/api/' },
+            { key: 'TAVILY_API_KEY', label: 'Tavily API Key',   placeholder: 'Get free key at tavily.com',   url: 'https://tavily.com' }
+          ].map(({ key, label, placeholder, url }) => `
+            <div class="key-row">
+              <span class="key-label">${label}</span>
+              <span class="dot ${hasVal(key) ? 'dot-on' : 'dot-off'}" style="flex-shrink:0;"></span>
+              <input id="inp-${key}" type="password" class="env-input is-secret"
+                placeholder="${hasVal(key) ? '••••••••' : placeholder}"
+                oninput="markChanged('${key}', this.value)">
+              <button class="reveal-btn" id="btn-${key}" onclick="toggleSecret('inp-${key}','btn-${key}')">👁</button>
+              <a href="${url}" target="_blank" class="btn btn-ghost" style="padding:3px 10px;font-size:11px;flex-shrink:0;">Get key</a>
+            </div>
+          `).join('')}
+        </div>
+
+        <!-- SERVER -->
+        <div class="card">
+          <div class="card-header"><h3>Server</h3></div>
+          <div class="key-row">
+            <span class="key-label">Port</span>
+            <input class="env-input" style="width:100px;" value="${envVal('PORT') || '3000'}"
+              placeholder="3000"
+              oninput="markChanged('PORT', this.value)">
+          </div>
+          <div class="key-row">
+            <span class="key-label">Session Secret</span>
+            <input id="inp-SESSION_SECRET" type="password" class="env-input is-secret"
+              placeholder="${hasVal('SESSION_SECRET') ? '••••••••' : 'change-me-to-something-random'}"
+              oninput="markChanged('SESSION_SECRET', this.value)">
+            <button class="reveal-btn" onclick="toggleSecret('inp-SESSION_SECRET', this)">👁</button>
+          </div>
+        </div>
+
+      </main>
+
+      <!-- STICKY SAVE BAR -->
+      <div id="save-bar" class="save-bar" style="display:none;">
+        <button class="btn btn-primary" onclick="saveAll()">💾 Save Changes</button>
+        <span id="pending-count" class="changed-indicator"></span>
+        <span class="text-muted text-sm" style="margin-left:auto;">
+          Changes write to .env and reload immediately — no server restart needed for most settings.
+        </span>
+      </div>
+    </div>
+  `;
+
+  // Render provider cards after DOM exists
+  renderProviderCards(activeProvider);
+}
+
+init();
+</script>
+</body>
+</html>

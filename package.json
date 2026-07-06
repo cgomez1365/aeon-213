@@ -1,0 +1,35 @@
+{
+  "name": "aeon-213",
+  "version": "2.1.3",
+  "description": "AEON 2.1.3 — Writer with Style DNA, Knowledge-Aware Generation, Brain Dump, Co-Write, and Export.",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node server/server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "docx": "^9.7.1",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "express-session": "^1.17.3",
+    "groq-sdk": "^0.9.0",
+    "multer": "^1.4.5-lts.1",
+    "openai": "^4.28.0",
+    "pdf-parse": "^1.1.1",
+    "pg": "^8.22.0",
+    "uuid": "^9.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "aeon",
+    "ai",
+    "modular",
+    "second-brain",
+    "local"
+  ],
+  "author": "Broken Gear Industries",
+  "license": "SEE LICENSE IN LICENSE"
+}

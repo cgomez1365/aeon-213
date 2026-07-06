@@ -1,0 +1,11 @@
+{
+  "name": "roam",
+  "label": "Roam",
+  "version": "1.0.0",
+  "description": "Take AEON anywhere. Cloud sync (Supabase), remote access (Cloudflare Tunnel), and cloud hosting (Railway) — every role independent, all free tiers, zero terminal.",
+  "icon": "🌍",
+  "author": "AEON",
+  "permissions": ["read:data", "write:data", "call:ai", "spawn:process", "network:external"],
+  "loadOrder": 8,
+  "notes": "Three independent roles: SYNC (mirror data/ to cloud), ACCESS (reach this machine from anywhere), HOST (run AEON with the laptop off). Any role works alone. Deleting this block folder returns AEON to fully-local with zero residue — all state lives in data/roam/."
+}

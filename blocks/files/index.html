@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AEON — Files</title>
+  <link rel="stylesheet" href="/public/css/aeon.css">
+  <style>
+    .file-row { display: flex; align-items: center; gap: 12px; padding: 12px; border-bottom: 1px solid var(--border); transition: background 0.1s; }
+    .file-row:hover { background: var(--surface2); }
+    .file-row.is-active { background: rgba(124,106,255,0.08); border-left: 2px solid var(--accent); }
+    .file-icon { font-size: 24px; flex-shrink: 0; }
+    .file-info { flex: 1; min-width: 0; }
+    .file-name { font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .file-meta { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .pipeline-note { background: rgba(124,106,255,0.07); border: 1px solid var(--accent-dim); border-radius: var(--radius); padding: 14px 16px; font-size: 13px; color: var(--text-dim); margin-bottom: 16px; }
+    .pipeline-note strong { color: var(--accent); }
+
+    /* Viewer panel */
+    .viewer-panel { position: fixed; top: 0; right: 0; width: 52vw; height: 100vh; background: var(--surface); border-left: 1px solid var(--border2); display: flex; flex-direction: column; z-index: 100; transform: translateX(100%); transition: transform 0.25s ease; }
+    .viewer-panel.open { transform: translateX(0); }
+    .viewer-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    .viewer-title { font-size: 13px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .viewer-actions { display: flex; gap: 8px; flex-shrink: 0; }
+    .viewer-body { flex: 1; overflow-y: auto; padding: 20px; font-size: 13px; line-height: 1.8; color: var(--text-dim); white-space: pre-wrap; font-family: var(--mono); }
+    .viewer-footer { padding: 12px 20px; border-top: 1px solid var(--border); flex-shrink: 0; }
+    .viewer-ask { display: flex; gap: 8px; }
+    .viewer-ask input { flex: 1; }
+    .save-banner { background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.3); border-radius: var(--radius-sm); padding: 10px 14px; font-size: 12px; color: #34d399; margin-bottom: 10px; display: none; }
+    .answer-bubble { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 10px; font-size: 13px; line-height: 1.7; white-space: pre-wrap; }
+    .answer-bubble .q { font-size: 11px; color: var(--accent); margin-bottom: 6px; letter-spacing: 1px; text-transform: uppercase; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="viewer" class="viewer-panel">
+    <div class="viewer-header">
+      <div class="viewer-title" id="viewer-title">—</div>
+      <div class="viewer-actions">
+        <button class="btn btn-ghost" style="font-size:11px;padding:4px 10px;" onclick="saveFileToMemory()">💾 Save to Memory</button>
+        <button class="btn btn-ghost" style="font-size:11px;padding:4px 10px;" onclick="openInSecondBrain()">🧠 Ask in Second Brain</button>
+        <button class="btn btn-ghost" style="font-size:20px;padding:2px 8px;line-height:1;" onclick="closeViewer()">×</button>
+      </div>
+    </div>
+    <div class="viewer-body" id="viewer-body">Select a file to view it here.</div>
+    <div class="viewer-footer">
+      <div class="save-banner" id="save-banner"></div>
+      <div id="answer-area"></div>
+      <div class="viewer-ask">
+        <input class="form-input" id="viewer-question" placeholder="Ask a question about this document…" onkeydown="if(event.key==='Enter')askAboutFile()">
+        <button class="btn btn-primary" onclick="askAboutFile()">Ask</button>
+      </div>
+      <div style="font-size:11px;color:var(--text-muted);margin-top:6px;">
+        Questions and answers are automatically saved to Memory.
+      </div>
+    </div>
+  </div>
+
+  <script src="/public/js/aeon.js"></script>
+  <script>
+    const EXT_ICONS = { pdf: '📄', txt: '📝', md: '📝', docx: '📃' };
+    let activeFile = null;
+    let viewerText = '';
+    let qaHistory  = [];
+    let shownFiles = 30;
+    function moreFiles() { shownFiles += 30; loadFiles(); }
+
+    async function loadFiles() {
+      const files = await AEON.api('/api/files');
+      const list  = document.getElementById('file-list');
+      if (!list) return;
+      if (files.length === 0) {
+        list.innerHTML = '<div class="text-muted" style="font-size:13px;padding:20px;">No files yet. Upload one above.</div>';
+        return;
+      }
+      list.innerHTML = AEON.capList(files, f => `
+        <div class="file-row ${activeFile?.id === f.id ? 'is-active' : ''}" id="row-${f.id}">
+          <div class="file-icon">${EXT_ICONS[f.ext] || '📎'}</div>
+          <div class="file-info" style="cursor:pointer;" onclick="openViewer('${f.id}','${escHtml(f.originalName)}')">
+            <div class="file-name">${f.originalName}</div>
+            <div class="file-meta">${(f.size / 1024).toFixed(1)} KB · ${new Date(f.savedAt).toLocaleDateString()}</div>
+          </div>
+          <span class="badge ${f.embedStatus === 'embedded' ? 'badge-success' : 'badge-dim'}">${f.embedStatus || 'saved'}</span>
+          <button class="btn btn-ghost" style="padding:3px 10px;font-size:11px;" onclick="openViewer('${f.id}','${escHtml(f.originalName)}')">View</button>
+          <button class="btn btn-danger" style="padding:3px 10px;font-size:11px;" onclick="deleteFile('${f.id}')">Delete</button>
+        </div>
+      `, shownFiles, 'moreFiles');
+    }
+
+    function escHtml(s) { return s.replace(/'/g, "\\'").replace(/"/g, '&quot;'); }
+
+    async function openViewer(id, name) {
+      activeFile = { id, name };
+      qaHistory  = [];
+      document.getElementById('viewer-title').textContent = name;
+      document.getElementById('viewer-body').textContent  = 'Loading…';
+      document.getElementById('answer-area').innerHTML    = '';
+      document.getElementById('viewer').classList.add('open');
+      loadFiles(); // refresh active highlight
+
+      try {
+        const data = await AEON.api(`/api/files/${id}/text`);
+        viewerText = data.text;
+        document.getElementById('viewer-body').textContent = data.text || '(No text extracted from this file)';
+      } catch (e) {
+        document.getElementById('viewer-body').textContent = 'Could not load file: ' + e.message;
+      }
+    }
+
+    function closeViewer() {
+      document.getElementById('viewer').classList.remove('open');
+      activeFile = null;
+      loadFiles();
+    }
+
+    async function askAboutFile() {
+      if (!activeFile) return;
+      const q = document.getElementById('viewer-question').value.trim();
+      if (!q) return;
+
+      const answerArea = document.getElementById('answer-area');
+      answerArea.innerHTML = `<div class="answer-bubble"><div class="q">Thinking…</div><div class="spinner"></div></div>`;
+      document.getElementById('viewer-question').value = '';
+
+      try {
+        // Ask directly using the file's raw text — no embeddings needed
+        const res = await AEON.api(`/api/files/${activeFile.id}/ask`, {
+          method: 'POST',
+          body: { question: q }
+        });
+
+        const answerHtml = `
+          <div class="answer-bubble">
+            <div class="q">Q: ${q}</div>
+            ${res.answer}
+          </div>
+        `;
+        answerArea.innerHTML = answerHtml;
+        qaHistory.push({ q, a: res.answer });
+
+        // Auto-save Q&A to memory
+        await AEON.api('/api/memory', {
+          method: 'POST',
+          body: {
+            title:   `Q&A: ${activeFile.name} — "${q.slice(0, 60)}"`,
+            content: `File: ${activeFile.name}\n\nQuestion: ${q}\n\nAnswer: ${res.answer}`,
+            tags:    ['file-qa', activeFile.name.split('.')[0]],
+            source:  'files'
+          }
+        });
+
+        showSaveBanner('Answer saved to Memory automatically.');
+      } catch (e) {
+        answerArea.innerHTML = `<div class="alert alert-error">${e.message}</div>`;
+      }
+    }
+
+    async function saveFileToMemory() {
+      if (!activeFile || !viewerText) { AEON.toast('Open a file first', 'warn'); return; }
+      try {
+        await AEON.api('/api/memory', {
+          method: 'POST',
+          body: {
+            title:   `File: ${activeFile.name}`,
+            content: viewerText.slice(0, 8000), // cap at 8k chars for memory
+            tags:    ['file', activeFile.name.split('.')[0]],
+            source:  'files'
+          }
+        });
+        showSaveBanner(`"${activeFile.name}" saved to Memory and indexed in Second Brain.`);
+      } catch (e) {
+        AEON.toast('Save failed: ' + e.message, 'error');
+      }
+    }
+
+    function openInSecondBrain() {
+      if (!activeFile) return;
+      window.location.href = `/blocks/second-brain?focus=${activeFile.id}&name=${encodeURIComponent(activeFile.name)}`;
+    }
+
+    function showSaveBanner(msg) {
+      const b = document.getElementById('save-banner');
+      b.textContent = '✓ ' + msg;
+      b.style.display = 'block';
+      setTimeout(() => { b.style.display = 'none'; }, 4000);
+    }
+
+    function render() {
+      document.getElementById('app').innerHTML = `
+        <div class="aeon-layout">
+          ${AEON.sidebar('files')}
+          <main class="aeon-main" style="margin-right:0;">
+            <div class="page-title">
+              <h1>📁 Files</h1>
+              <div class="sub">Upload documents. Click any file to view it and ask questions.</div>
+            </div>
+
+            <div class="pipeline-note">
+              <strong>Pipeline:</strong> Upload → text extracted → embedded → searchable in Second Brain.
+              Click a file to open the viewer, ask questions, and save answers to Memory.
+              Supported: <strong>PDF, TXT, MD</strong> · Max 25MB.
+            </div>
+
+            <div class="card">
+              <div id="drop-zone" class="upload-zone drop-zone"
+                onclick="document.getElementById('file-input').click()"
+                ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event)">
+                <div style="font-size:36px;margin-bottom:8px;">📁</div>
+                <div style="font-size:14px;color:var(--text-dim);margin-bottom:4px;">Drop files here or click to browse</div>
+                <div style="font-size:12px;color:var(--text-muted);">PDF · TXT · MD · up to 25MB</div>
+                <input id="file-input" type="file" accept=".pdf,.txt,.md,.docx" style="display:none" onchange="uploadFile(this.files[0])">
+              </div>
+              <div id="upload-progress" class="hidden mt-16">
+                <div class="alert alert-info" id="upload-msg">Uploading...</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Uploaded Files</h3>
+                <a href="/blocks/second-brain" class="btn btn-ghost" style="font-size:11px;padding:4px 10px;">Search all in Second Brain →</a>
+              </div>
+              <div id="file-list"></div>
+            </div>
+          </main>
+        </div>
+      `;
+      loadFiles();
+    }
+
+    function onDragOver(e) { e.preventDefault(); document.getElementById('drop-zone').classList.add('dragover'); }
+    function onDragLeave()  { document.getElementById('drop-zone').classList.remove('dragover'); }
+    function onDrop(e) {
+      e.preventDefault();
+      document.getElementById('drop-zone').classList.remove('dragover');
+      if (e.dataTransfer.files[0]) uploadFile(e.dataTransfer.files[0]);
+    }
+
+    async function uploadFile(file) {
+      if (!file) return;
+      const prog = document.getElementById('upload-progress');
+      const msg  = document.getElementById('upload-msg');
+      prog.classList.remove('hidden');
+      msg.textContent = `Uploading ${file.name}…`;
+
+      const formData = new FormData();
+      formData.append('file', file);
+
+      try {
+        const result = await AEON.api('/api/files/upload', { method: 'POST', headers: {}, body: formData });
+        msg.textContent = `✓ ${file.name} uploaded · ${result.textLength?.toLocaleString()} chars extracted · ${result.embedStatus}`;
+        AEON.toast(`${file.name} ready in Second Brain`, 'success');
+        loadFiles();
+      } catch (e) {
+        msg.textContent = `Error: ${e.message}`;
+        AEON.toast(e.message, 'error');
+      }
+    }
+
+    async function deleteFile(id) {
+      if (!confirm('Delete this file and its embeddings from Second Brain?')) return;
+      await AEON.api(`/api/files/${id}`, { method: 'DELETE' });
+      if (activeFile?.id === id) closeViewer();
+      AEON.toast('File deleted', 'success');
+      loadFiles();
+    }
+
+    render();
+  </script>
+</body>
+</html>

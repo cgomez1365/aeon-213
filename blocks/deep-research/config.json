@@ -1,0 +1,27 @@
+{
+  "_readme": "Deep Research block configuration. Edit this file to change how research works. No restart needed — values are read on each research run.",
+
+  "search": {
+    "provider": "",
+    "_providerNote": "Leave blank to follow Settings (SEARCH_PROVIDER in .env) — recommended. Set a value here ONLY to force this block to a specific provider. Options: 'wikipedia' | 'duckduckgo' (both free, no key) | 'serper' | 'brave' | 'tavily' (these three require keys in .env)",
+    "_upgradeNote": "For free live web results with no signup, set provider to 'duckduckgo'. For higher-volume Google results, get a free Serper key at serper.dev, add SERPER_API_KEY to .env, then set provider to 'serper'.",
+
+    "resultsPerQuery": 5,
+    "language": "en",
+    "_languageNote": "Wikipedia language code. 'en' = English. Others: 'es' Spanish, 'fr' French, 'de' German, 'pt' Portuguese."
+  },
+
+  "safety": {
+    "safeMode": false,
+    "_safeModeNote": "Set to true to block adult keywords and add educational context to queries. Useful for student use.",
+    "addEducationalContext": false,
+    "blockedKeywords": ["explicit", "adult", "18+", "nsfw"]
+  },
+
+  "output": {
+    "citationStyle": "numbered",
+    "_citationStyleNote": "How sources are cited inline. 'numbered' = [1][2][3] with sources list at bottom.",
+    "alwaysShowSources": true,
+    "includeUrls": true
+  }
+}

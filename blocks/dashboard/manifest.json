@@ -1,0 +1,10 @@
+{
+  "name": "dashboard",
+  "version": "1.0.0",
+  "description": "Home screen. Read-only system overview. Shows block status, memory count, file count, recent activity.",
+  "icon": "🏠",
+  "author": "AEON",
+  "permissions": ["read:settings", "read:activity", "read:memory", "read:files"],
+  "loadOrder": 1,
+  "notes": "Dashboard is purely observational. It never writes anything. It's a health monitor and navigation hub."
+}

@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AEON — Roam</title>
+  <link rel="stylesheet" href="/public/css/aeon.css">
+  <style>
+    .mode-switch { display: flex; gap: 12px; margin-bottom: 20px; }
+    .mode-card { flex: 1; padding: 18px; border: 2px solid var(--border); border-radius: var(--radius); cursor: pointer; background: var(--surface); transition: border-color .15s; }
+    .mode-card:hover { border-color: var(--border2); }
+    .mode-card.active { border-color: var(--accent); background: var(--surface2); }
+    .mode-card h3 { margin: 0 0 6px; font-size: 15px; }
+    .mode-card p { margin: 0; font-size: 12px; color: var(--text-dim); line-height: 1.5; }
+    .role-card { margin-bottom: 16px; }
+    .role-head { display: flex; align-items: center; gap: 10px; }
+    .role-head h3 { margin: 0; flex: 1; }
+    .pill { font-size: 11px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border2); color: var(--text-muted); }
+    .pill.on { border-color: #22c55e; color: #22c55e; }
+    .pill.off { border-color: var(--border2); }
+    .step { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--border); }
+    .step-num { width: 22px; height: 22px; border-radius: 50%; background: var(--surface2); border: 1px solid var(--border2); display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--text-dim); flex-shrink: 0; }
+    .step-num.done { background: #14532d; border-color: #22c55e; color: #22c55e; }
+    .step-body { flex: 1; font-size: 13px; color: var(--text-dim); line-height: 1.6; }
+    .step-body b { color: var(--text); }
+    .kv { display: flex; gap: 8px; margin: 8px 0; align-items: center; flex-wrap: wrap; }
+    .kv input { flex: 1; min-width: 240px; }
+    .url-box { font-family: var(--mono); font-size: 13px; padding: 12px; background: var(--surface2); border: 1px solid #22c55e; border-radius: var(--radius); color: #22c55e; word-break: break-all; display: flex; align-items: center; gap: 10px; }
+    .helper { position: fixed; right: 20px; bottom: 20px; width: 380px; max-height: 70vh; background: var(--surface); border: 1px solid var(--border2); border-radius: var(--radius); display: none; flex-direction: column; z-index: 100; box-shadow: 0 8px 40px rgba(0,0,0,.5); }
+    .helper.open { display: flex; }
+    .helper-head { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; }
+    .helper-body { flex: 1; overflow-y: auto; padding: 12px 16px; font-size: 13px; }
+    .helper-msg { margin-bottom: 12px; line-height: 1.6; white-space: pre-wrap; }
+    .helper-msg.user { color: var(--accent); }
+    .helper-msg.ai { color: var(--text-dim); }
+    .helper-foot { padding: 10px; border-top: 1px solid var(--border); display: flex; gap: 6px; }
+    .helper-foot input[type=text] { flex: 1; }
+    .helper-fab { position: fixed; right: 20px; bottom: 20px; padding: 12px 18px; border-radius: 999px; background: var(--accent); color: #fff; border: none; cursor: pointer; font-size: 13px; z-index: 99; box-shadow: 0 4px 20px rgba(0,0,0,.4); }
+    .deploy-log { font-family: var(--mono); font-size: 11px; background: #0a0a0a; border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; max-height: 240px; overflow-y: auto; white-space: pre-wrap; color: #9ca3af; margin-top: 10px; display: none; }
+    .deploy-log.visible { display: block; }
+    .steps-result { font-size: 13px; line-height: 1.9; color: var(--text-dim); padding: 12px; background: var(--surface2); border-radius: var(--radius); margin-top: 10px; }
+    .shot-preview { max-width: 100%; border-radius: 6px; border: 1px solid var(--border2); margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="/public/js/aeon.js"></script>
+  <script>
+    let status = null;
+    let providers = null;
+
+    async function load() {
+      [status, providers] = await Promise.all([
+        AEON.api('/api/roam/status'),
+        AEON.api('/api/roam/providers')
+      ]);
+      renderPanels();
+    }
+
+    function render() {
+      document.getElementById('app').innerHTML = `
+        <div class="aeon-layout">
+          ${AEON.sidebar('roam')}
+          <main class="aeon-main">
+            <div class="page-title">
+              <h1>🌍 Roam</h1>
+              <div class="sub">Take AEON anywhere. Every piece is optional — use one, all three, or none.</div>
+            </div>
+            <div id="panels"><div class="text-muted text-sm">Loading...</div></div>
+          </main>
+        </div>
+
+        <button class="helper-fab" id="helper-fab" onclick="toggleHelper(true)">🤖 Need help?</button>
+        <div class="helper" id="helper">
+          <div class="helper-head">
+            <b style="flex:1;">Setup Assistant</b>
+            <button class="btn btn-ghost" style="padding:2px 8px;" onclick="toggleHelper(false)">✕</button>
+          </div>
+          <div class="helper-body" id="helper-body">
+            <div class="helper-msg ai">Hi! I can explain anything here in plain English — "what is an API key?", "where do I find my connection string?" — or <b>upload a screenshot</b> of whatever page you're stuck on and I'll tell you exactly what to click.</div>
+          </div>
+          <div class="helper-foot">
+            <input type="text" id="helper-input" class="form-input" placeholder="Ask anything..." onkeydown="if(event.key==='Enter')askHelper()">
+            <label class="btn btn-ghost" style="cursor:pointer;" title="Upload a screenshot of where you're stuck">
+              📷<input type="file" accept="image/*" style="display:none;" onchange="screenshotHelper(this)">
+            </label>
+            <button class="btn btn-primary" onclick="askHelper()">Ask</button>
+          </div>
+        </div>
+      `;
+      load();
+    }
+
+    function renderPanels() {
+      const s = status;
+      const el = document.getElementById('panels');
+      el.innerHTML = `
+        <!-- ═══ MODE SWITCH ═══ -->
+        <div class="mode-switch">
+          <div class="mode-card ${s.mode === 'home' ? 'active' : ''}" onclick="setMode('home')">
+            <h3>🏠 My computer stays on</h3>
+            <p>AEON runs here at home. Use the tunnel below to reach it from your phone or any browser, anywhere.</p>
+          </div>
+          <div class="mode-card ${s.mode === 'travel' ? 'active' : ''}" onclick="setMode('travel')">
+            <h3>✈️ My computer will be off</h3>
+            <p>Going away? One click syncs everything to your cloud, verifies the cloud copy of AEON is answering, and clears you for takeoff.</p>
+          </div>
+        </div>
+        <div id="mode-steps"></div>
+
+        <!-- ═══ SYNC ═══ -->
+        <div class="card role-card">
+          <div class="role-head">
+            <h3>☁️ Cloud Sync — Supabase</h3>
+            <span class="pill ${s.sync.setupDone ? 'on' : 'off'}">${s.sync.setupDone ? 'connected' : 'not set up'}</span>
+            ${s.sync.setupDone ? `<span class="pill ${s.sync.auto ? 'on' : 'off'}">${s.sync.auto ? 'auto-sync on' : 'auto-sync off'}</span>` : ''}
+          </div>
+          <p class="text-dim text-sm" style="margin:8px 0 4px;">Your memories, files, drafts, and research — mirrored to your own free cloud account. This is your backup AND what lets AEON follow you to other machines. <b>Free: 500MB + 1GB of files.</b></p>
+
+          <div class="step">
+            <div class="step-num ${s.sync.configured ? 'done' : ''}">${s.sync.configured ? '✓' : '1'}</div>
+            <div class="step-body">
+              <b>Create a free Supabase account</b> — <a href="https://supabase.com" target="_blank" style="color:var(--accent);">supabase.com</a> → Sign up → "New project" (pick any name + password — remember the password).
+              Then click <b>Connect</b> (top of your project) → choose <b>Session pooler</b> → copy that connection string and replace <code>[YOUR-PASSWORD]</code> with your database password. <span style="color:var(--warning,#f59e0b);">Use "Session pooler" — the "Direct connection" one fails on most home networks.</span>
+              Also grab <b>Project Settings → API</b>: the Project URL and the <b>service_role</b> key.
+              <span style="color:var(--text-muted);">(Stuck? Hit the 🤖 helper and upload a screenshot.)</span>
+              <div class="kv"><input id="sb-conn" class="form-input" type="password" placeholder="postgresql://postgres.xxxx:[password]@..." value="${s.sync.configured ? '••••••••••' : ''}"></div>
+              <div class="kv"><input id="sb-url" class="form-input" placeholder="Project URL — https://xxxx.supabase.co"></div>
+              <div class="kv">
+                <input id="sb-key" class="form-input" type="password" placeholder="service_role key — starts with eyJ...">
+                <button class="btn btn-ghost" onclick="saveSupabase()">Save & test</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="step">
+            <div class="step-num ${s.sync.setupDone ? 'done' : ''}">${s.sync.setupDone ? '✓' : '2'}</div>
+            <div class="step-body">
+              <b>Let AEON build your cloud</b> — creates the tables and file storage for you. No SQL, no config. Safe to click again anytime.
+              <div class="kv"><button class="btn btn-primary" onclick="setupSupabase()" ${s.sync.configured ? '' : 'disabled'}>Set up my cloud</button></div>
+            </div>
+          </div>
+
+          <div class="step">
+            <div class="step-num ${s.sync.lastSync ? 'done' : ''}">${s.sync.lastSync ? '✓' : '3'}</div>
+            <div class="step-body">
+              <b>Sync</b> ${s.sync.lastSync ? `— last synced ${new Date(s.sync.lastSync).toLocaleString()}` : ''}
+              ${s.sync.lastResult ? `<div class="text-muted" style="font-size:11px;">↑${s.sync.lastResult.pushed} pushed · ↓${s.sync.lastResult.pulled} pulled · ${s.sync.lastResult.unchanged} unchanged${s.sync.lastResult.conflicts ? ` · ⚠${s.sync.lastResult.conflicts} conflicts (older copies saved in data/_conflicts)` : ''}${s.sync.lastResult.errors?.length ? ` · ${s.sync.lastResult.errors.length} errors` : ''}</div>` : ''}
+              <div class="kv">
+                <button class="btn btn-primary" onclick="syncNow()" ${s.sync.setupDone ? '' : 'disabled'}>Sync now</button>
+                <button class="btn btn-ghost" onclick="toggleAuto(${!s.sync.auto})" ${s.sync.setupDone ? '' : 'disabled'}>${s.sync.auto ? 'Turn off auto-sync' : 'Turn on auto-sync (every minute)'}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ═══ ACCESS ═══ -->
+        <div class="card role-card">
+          <div class="role-head">
+            <h3>🔗 Remote Access — Cloudflare Tunnel</h3>
+            <span class="pill ${s.access.running ? 'on' : 'off'}">${s.access.running ? 'LIVE' : 'off'}</span>
+          </div>
+          <p class="text-dim text-sm" style="margin:8px 0 4px;">Reach this AEON from your phone or any browser in the world — while this computer is on. <b>No account. No signup. One click.</b></p>
+          ${s.access.url ? `
+            <div class="url-box">
+              <span style="flex:1;">${s.access.url}</span>
+              <button class="btn btn-ghost" style="flex-shrink:0;" onclick="copyText('${s.access.url}')">Copy</button>
+            </div>
+            <p class="text-muted" style="font-size:11px;margin:8px 0 0;">⚠ Anyone with this link can open your AEON — treat it like a house key. The link changes each time the tunnel restarts. Works only while this computer is on and AEON is running.</p>
+            <div class="kv"><button class="btn btn-danger" onclick="tunnel(false)">Stop tunnel</button></div>
+          ` : `
+            <div class="kv"><button class="btn btn-primary" onclick="tunnel(true)" id="tunnel-btn">Start tunnel — make my AEON reachable</button></div>
+            <p class="text-muted" style="font-size:11px;">First click downloads a small helper from Cloudflare (~60MB, one time), then your public link appears here in a few seconds.</p>
+          `}
+        </div>
+
+        <!-- ═══ HOST ═══ -->
+        <div class="card role-card">
+          <div class="role-head">
+            <h3>🚀 Cloud Host — Railway</h3>
+            <span class="pill ${s.host.deployed ? 'on' : 'off'}">${s.host.deployed ? 'deployed' : 'not deployed'}</span>
+          </div>
+          <p class="text-dim text-sm" style="margin:8px 0 4px;">A copy of AEON that lives on the internet — works even when this computer is off. Railway's free tier gives $5/month credit — more than enough.</p>
+          <div class="text-dim text-sm" style="margin:0 0 12px;padding:8px 12px;background:var(--surface2);border-radius:var(--radius);border-left:3px solid var(--accent);">
+            <b style="color:var(--text);">Workflow:</b> 1 · Set up Cloud Sync above + Sync your data &nbsp;→&nbsp; 2 · Deploy here &nbsp;→&nbsp; 3 · Open your cloud URL &nbsp;→&nbsp; go to Roam, re-enter your Supabase credentials, hit Sync. Your data appears instantly.
+          </div>
+
+          <div class="step">
+            <div class="step-num ${s.host.configured ? 'done' : ''}">${s.host.configured ? '✓' : '1'}</div>
+            <div class="step-body">
+              <b>Create a free Railway account</b> — <a href="https://railway.app" target="_blank" style="color:var(--accent);">railway.app</a> → Sign up → New Project → Empty Project → Project Settings → <b>Tokens</b> → New Token → copy it.
+              <div class="kv">
+                <input id="fly-token" class="form-input" type="password" placeholder="Paste your Railway project token" value="${s.host.configured ? '••••••••••' : ''}">
+                <button class="btn btn-ghost" onclick="saveFly()">Save</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="step">
+            <div class="step-num ${s.host.deployed ? 'done' : ''}">${s.host.deployed ? '✓' : '2'}</div>
+            <div class="step-body">
+              <b>Deploy</b> — AEON ships itself to the cloud. Takes 2–5 minutes; log streams below. After it boots, open the URL → Roam → enter Supabase credentials → Sync.
+              ${s.host.url ? `<div class="url-box" style="margin-top:8px;"><span style="flex:1;">${s.host.url}</span><button class="btn btn-ghost" onclick="copyText('${s.host.url}')">Copy</button></div>` : ''}
+              <div class="kv">
+                <button class="btn btn-primary" onclick="deploy()" ${s.host.configured && s.sync.setupDone ? '' : 'disabled'}>${s.host.deployed ? 'Redeploy (update cloud copy)' : 'Deploy AEON to the cloud'}</button>
+                ${!s.sync.setupDone ? '<span class="text-muted" style="font-size:11px;">set up Cloud Sync first</span>' : ''}
+              </div>
+              <div class="deploy-log" id="deploy-log"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ═══ OTHER PROVIDERS ═══ -->
+        <div class="card role-card">
+          <div class="role-head"><h3>🧩 Other providers</h3></div>
+          <p class="text-dim text-sm" style="margin:8px 0;">Already paying for something else? Here's the honest landscape — supported ones above, everything else on the roadmap:</p>
+          ${['sync','access','host'].map(role => `
+            <div style="font-size:12px;margin-bottom:10px;">
+              <b style="color:var(--text);">${role === 'sync' ? 'Cloud sync' : role === 'access' ? 'Remote access' : 'Cloud hosting'}:</b>
+              ${providers[role].map(p => `
+                <div style="display:flex;gap:8px;padding:4px 0;color:var(--text-dim);">
+                  <span style="width:14px;">${p.supported ? '✅' : '🔜'}</span>
+                  <span style="width:220px;flex-shrink:0;"><b>${p.name}</b> <span class="text-muted">(free: ${p.free})</span></span>
+                  <span style="flex:1;">${p.why}</span>
+                </div>`).join('')}
+            </div>`).join('')}
+        </div>
+      `;
+    }
+
+    // ── ACTIONS ─────────────────────────────────────────────────────────────
+
+    async function saveSupabase() {
+      const conn = document.getElementById('sb-conn').value.trim();
+      const url  = document.getElementById('sb-url').value.trim();
+      const key  = document.getElementById('sb-key').value.trim();
+      const patch = {};
+      if (conn && !conn.startsWith('•')) patch.connectionString = conn;
+      if (url) patch.supabaseUrl = url;
+      if (key && !key.startsWith('•')) patch.serviceKey = key;
+      if (Object.keys(patch).length === 0) { AEON.toast('Paste at least the connection string', 'warn'); return; }
+      try {
+        AEON.loading(true);
+        await AEON.api('/api/roam/config', { method: 'POST', body: patch });
+        const t = await AEON.api('/api/roam/supabase/test', { method: 'POST', body: {} });
+        AEON.loading(false);
+        AEON.toast('Connected to your cloud ✓', 'success');
+        load();
+      } catch (e) { AEON.loading(false); AEON.toast(e.message, 'error'); }
+    }
+
+    async function setupSupabase() {
+      try {
+        AEON.loading(true);
+        const r = await AEON.api('/api/roam/supabase/setup', { method: 'POST' });
+        AEON.loading(false);
+        AEON.toast(r.message, 'success');
+        load();
+      } catch (e) { AEON.loading(false); AEON.toast(e.message, 'error'); }
+    }
+
+    async function syncNow() {
+      try {
+        AEON.loading(true);
+        const r = await AEON.api('/api/roam/sync', { method: 'POST' });
+        AEON.loading(false);
+        AEON.toast(`Synced — ↑${r.pushed} ↓${r.pulled} · ${r.unchanged} unchanged${r.errors.length ? ` · ${r.errors.length} errors` : ''}`, r.errors.length ? 'warn' : 'success');
+        load();
+      } catch (e) { AEON.loading(false); AEON.toast(e.message, 'error'); }
+    }
+
+    async function toggleAuto(enabled) {
+      await AEON.api('/api/roam/sync/auto', { method: 'POST', body: { enabled } });
+      AEON.toast(enabled ? 'Auto-sync on — every minute' : 'Auto-sync off', 'success');
+      load();
+    }
+
+    async function tunnel(start) {
+      try {
+        if (start) {
+          const btn = document.getElementById('tunnel-btn');
+          if (btn) { btn.disabled = true; btn.textContent = 'Starting... (first time downloads ~60MB)'; }
+          const r = await AEON.api('/api/roam/tunnel/start', { method: 'POST' });
+          AEON.toast('Tunnel is live', 'success');
+        } else {
+          await AEON.api('/api/roam/tunnel/stop', { method: 'POST' });
+          AEON.toast('Tunnel stopped', 'success');
+        }
+        load();
+      } catch (e) { AEON.toast(e.message, 'error'); load(); }
+    }
+
+    async function saveFly() {
+      let token = (document.getElementById('fly-token').value || '').trim();
+      if (!token || token.startsWith('•')) { AEON.toast('Paste your Railway project token first', 'warn'); return; }
+      // Fly sometimes shows two tokens separated by a comma — keep only the first one
+      token = token.split(',')[0].trim();
+      try {
+        AEON.loading(true);
+        await AEON.api('/api/roam/config', { method: 'POST', body: { flyToken: token } });
+        AEON.loading(false);
+        AEON.toast('Token saved ✓ — you can now deploy', 'success');
+        load();
+      } catch (e) { AEON.loading(false); AEON.toast(e.message, 'error'); }
+    }
+
+    let _logTimer = null;
+    async function deploy() {
+      try {
+        const r = await AEON.api('/api/roam/host/deploy', { method: 'POST', body: {} });
+        AEON.toast(r.message, 'info');
+        const logEl = document.getElementById('deploy-log');
+        logEl.classList.add('visible');
+        clearInterval(_logTimer);
+        _logTimer = setInterval(async () => {
+          const { log } = await AEON.api('/api/roam/host/log');
+          logEl.textContent = log;
+          logEl.scrollTop = logEl.scrollHeight;
+          if (/✅ DONE|❌ DEPLOY FAILED/.test(log)) { clearInterval(_logTimer); load(); }
+        }, 3000);
+      } catch (e) { AEON.toast(e.message, 'error'); }
+    }
+
+    async function setMode(mode) {
+      if (status.mode === mode) return;
+      const label = mode === 'travel'
+        ? 'Travel mode: sync everything to your cloud and hand over to the cloud copy of AEON. Continue?'
+        : 'Home mode: pull everything that changed while you were away. Continue?';
+      if (!confirm(label)) return;
+      try {
+        AEON.loading(true);
+        const r = await AEON.api('/api/roam/mode', { method: 'POST', body: { mode } });
+        AEON.loading(false);
+        document.getElementById('mode-steps').innerHTML = `<div class="steps-result">${r.steps.join('<br>')}</div>`;
+        load();
+      } catch (e) {
+        AEON.loading(false);
+        AEON.toast(e.message, 'error');
+      }
+    }
+
+    function copyText(t) { navigator.clipboard.writeText(t); AEON.toast('Copied', 'success'); }
+
+    // ── AI HELPER ───────────────────────────────────────────────────────────
+
+    function toggleHelper(open) {
+      document.getElementById('helper').classList.toggle('open', open);
+      document.getElementById('helper-fab').style.display = open ? 'none' : 'block';
+    }
+
+    function helperAdd(text, who, imgSrc) {
+      const body = document.getElementById('helper-body');
+      const div = document.createElement('div');
+      div.className = `helper-msg ${who}`;
+      if (imgSrc) { const img = document.createElement('img'); img.src = imgSrc; img.className = 'shot-preview'; div.appendChild(img); }
+      div.appendChild(document.createTextNode(text));
+      body.appendChild(div);
+      body.scrollTop = body.scrollHeight;
+    }
+
+    async function askHelper(image) {
+      const input = document.getElementById('helper-input');
+      const question = input.value.trim();
+      if (!question && !image) return;
+      input.value = '';
+      helperAdd(question || '(screenshot)', 'user', image);
+      helperAdd('Thinking...', 'ai');
+      try {
+        const r = await AEON.api('/api/roam/assist', { method: 'POST', body: { question, image } });
+        document.querySelectorAll('#helper-body .helper-msg.ai:last-child')[0].textContent = r.answer;
+      } catch (e) {
+        document.querySelectorAll('#helper-body .helper-msg.ai:last-child')[0].textContent = '⚠ ' + e.message;
+      }
+    }
+
+    function screenshotHelper(fileInput) {
+      const file = fileInput.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => askHelper(reader.result);
+      reader.readAsDataURL(file);
+      fileInput.value = '';
+    }
+
+    render();
+  </script>
+</body>
+</html>

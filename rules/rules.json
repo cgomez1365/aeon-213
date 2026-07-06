@@ -1,0 +1,78 @@
+{
+  "_comment": "AEON 2.1.3 — Rules Engine (Blood Vessels). Defines what each block is allowed to do. The security middleware reads this file on every request and enforces it. Add, restrict, or expand capabilities here.",
+
+  "blocks": {
+    "settings": {
+      "canWrite": ["settings", ".env"],
+      "canRead": ["settings", "activity", ".env"],
+      "canCallAI": false,
+      "canUploadFiles": false,
+      "canWriteMemory": false,
+      "description": "Settings can read and write both settings.json and .env. It is the only block with .env access."
+    },
+    "dashboard": {
+      "canWrite": [],
+      "canRead": ["settings", "activity", "memory", "files"],
+      "canCallAI": false,
+      "canUploadFiles": false,
+      "canWriteMemory": false,
+      "description": "Dashboard is read-only. It observes the system but never modifies it."
+    },
+    "memory": {
+      "canWrite": ["memory"],
+      "canRead": ["memory", "settings"],
+      "canCallAI": true,
+      "canUploadFiles": false,
+      "canWriteMemory": true,
+      "description": "Memory block manages the persistent context store."
+    },
+    "writer": {
+      "canWrite": ["data/drafts"],
+      "canRead": ["settings", "memory"],
+      "canCallAI": true,
+      "canUploadFiles": false,
+      "canWriteMemory": true,
+      "description": "Writer uses AI to generate content. Can push finished pieces to Memory."
+    },
+    "files": {
+      "canWrite": ["data/files", "data/embeddings"],
+      "canRead": ["settings", "data/files"],
+      "canCallAI": true,
+      "canUploadFiles": true,
+      "canWriteMemory": false,
+      "canWriteSecondBrain": true,
+      "description": "Files handles upload, parsing, and embedding. Auto-pushes to Second Brain."
+    },
+    "deep-research": {
+      "canWrite": ["data/research"],
+      "canRead": ["settings", "memory"],
+      "canCallAI": true,
+      "canUploadFiles": false,
+      "canWriteMemory": true,
+      "description": "Deep Research runs multi-step AI research flows. Saves findings to Memory."
+    },
+    "activity": {
+      "canWrite": [],
+      "canRead": ["data/activity.log"],
+      "canCallAI": false,
+      "canUploadFiles": false,
+      "canWriteMemory": false,
+      "description": "Activity is read-only. It shows the audit log. Only the server writes to activity.log."
+    },
+    "second-brain": {
+      "canWrite": [],
+      "canRead": ["data/embeddings", "settings"],
+      "canCallAI": true,
+      "canUploadFiles": false,
+      "canWriteMemory": false,
+      "description": "Second Brain performs semantic search. It reads embeddings but never writes them directly."
+    }
+  },
+
+  "globalRules": {
+    "rateLimitPerMinute": 60,
+    "maxUploadSizeMB": 25,
+    "allowedOrigins": ["http://localhost:3000"],
+    "logAllActions": true
+  }
+}

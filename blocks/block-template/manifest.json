@@ -1,0 +1,14 @@
+{
+  "_readme": "Rename every 'my-block' below to your folder name. 'label' is what the sidebar shows; 'icon' is any emoji; 'loadOrder' sorts the sidebar (lower = higher). Delete these _keys when done — they're ignored but ugly.",
+
+  "name": "my-block",
+  "label": "My Block",
+  "version": "1.0.0",
+  "description": "One sentence: what this block does for the user.",
+  "icon": "🧩",
+  "author": "you",
+  "permissions": ["read:data/my-block", "write:data/my-block", "call:ai"],
+  "loadOrder": 10,
+
+  "_permissions_note": "Permissions are declarative documentation (what your block touches) — list them honestly so users and the security layer know. Common ones: read:/write:data/<name>, call:ai, read:memory, write:memory, network:external, spawn:process."
+}
